@@ -3,6 +3,7 @@ import unittest
 from tests.support import backend  # noqa: F401
 from burnglass import document as doc
 from burnglass.contract import Cost, DayUsage, LimitState, Meter, Tokens
+from burnglass.models import undated_id
 
 TODAY = "2027-01-14"
 
@@ -63,6 +64,10 @@ class TotalsTest(unittest.TestCase):
         self.assertEqual([(e["model"], e["name"], e["tokens"]["total"]) for e in entries],
                          [("claude-haiku-4-5", "Haiku 4.5", 600), ("claude-haiku-5", "Haiku 5", 100)])
         self.assertEqual(seen[:6], ids)  # the price can depend on the platform and the date
+
+    def test_only_a_date_at_the_end_is_dropped(self):
+        for model in ("claude-opus-4-5-20251101-fast", "claude-opus-4-5-2025110", "other-20251101"):
+            self.assertEqual(undated_id(model), model)
 
     def test_models_with_most_tokens_first(self):
         rows = [row(TODAY, "b", 20), row(TODAY, "a", 90), row("2027-01-13", "b", 80)]
