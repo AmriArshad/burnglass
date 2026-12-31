@@ -201,6 +201,7 @@ class FailureTest(Base):
             ({"text": ""}, "claude_failed"),
             ({"text": "\x00\xff{[}\nnull\n[1]\n\"x\"\n" + "[" * 100_000}, "claude_failed"),
             (usage(is_error=True), "claude_failed"),
+            (usage() | {"code": 1}, "claude_failed"),
             (usage(), "no_report"),  # there is a plan, so limits were expected
             (usage({"rate_limits": None}), "no_report"),
             (usage({"rate_limits": {"limits": None}}), "no_report"),
@@ -472,8 +473,9 @@ class TwoWidgetsTest(Base):
         clock = iter([0.0, 120.0])
         real = time.monotonic
         with mock.patch.object(limits.time, "monotonic", side_effect=lambda: next(clock, real())):
-            self.refresh(NOW)
-        self.assertEqual(self.claude.readings, 1)
+            state = self.refresh(NOW)
+        self.assertEqual((state.status, state.read_at), ("ok", NOW + 119))
+        self.assertEqual(len(self.claude.calls), 2)  # both from the first reading
 
 
 class WholeCommandTest(Base):
