@@ -37,8 +37,10 @@ Item {
         id: label
         // The mark stays in reserve, so that nothing moves when a limit becomes nearly used.
         readonly property string mark: cell.limit ? cell.limit.label + "!" : ""
-        anchors.bottom: cell.stacked ? undefined : number.bottom
-        width: cell.stacked ? parent.width : implicitWidth
+        y: cell.stacked ? 0 : number.height - height
+        // In the narrowest panels the small text also needs the pixel on each side.
+        x: cell.fixedWidth > 0 ? -1 : 0
+        width: cell.fixedWidth > 0 ? parent.width + 2 : cell.stacked ? parent.width : implicitWidth
         horizontalAlignment: cell.fixedWidth > 0 ? Text.AlignHCenter : Text.AlignLeft
         text: !cell.limit ? "" : cell.level === "normal" || cell.old ? cell.limit.label : mark
         reserve: cell.fixedWidth > 0 ? "" : mark
@@ -46,7 +48,7 @@ Item {
         color: Kirigami.Theme.textColor
         opacity: cell.level === "normal" || cell.old ? 0.75 : 1
         size: cell.labelSize
-        fit: cell.fixedWidth
+        fit: cell.fixedWidth > 0 ? width : 0
         weight: cell.level === "normal" || cell.old ? Font.Normal : Font.Bold
     }
     Figure {

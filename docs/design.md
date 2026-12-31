@@ -1,0 +1,127 @@
+# Design
+
+Burnglass looks like the energy bar of an old game console: square blocks, one heavy number, and an hourglass whose sand burns away. Bold and playful in shape, quiet in everything else.
+
+## Rules for every screen
+
+1. **One big number.** The most pressing limit (the highest percent that is still true) is the heaviest thing on the screen. Everything else is smaller or lighter.
+2. **Colour is never the only signal.** Each state also has its own shape or word.
+3. **No guess looks like a fact.** Not known is a dash and dots. Old is grey and says its age.
+4. **Space and thin lines**, no cards, boxes or shadows.
+5. **Square corners** on everything that we draw: whole pixels, no gradients, no round ends.
+6. **Motion only when a value changes**: at most `Kirigami.Units.longDuration`, ease out. The first value is simply there. When animations are off in the system, that duration is 1, so test for `> 1`.
+7. No sunburst, spark or other shape that looks like Anthropic's artwork.
+
+## Shared parts, in `shared/`
+
+| Part | Use |
+| - | - |
+| `Hourglass` | The mark. A grid of 7 by 10 blocks; `block` sets the size. The bottom sand is what is used, the top sand is what is left, and the areas are the true percentage. One per screen. |
+| `SegmentMeter` | The bar for every percentage: limits, and shares of models. 10 blocks of 10% each, or 5 when it is narrower than 48 pixels. |
+| `Figure` | Numbers and short labels, as tall as their digits, with tabular figures. `reserve: "100%"` keeps the place of the longest text, so nothing moves. `fit` makes a long text smaller. |
+
+They take their colours from outside. The panel passes `Kirigami.Theme` colours, the drop-down passes `Mocha` colours.
+
+## Colours
+
+In the drop-down, use the meanings in [`Mocha.qml`](../package/contents/ui/shared/Mocha.qml), not the colour names.
+
+| Meaning | Drop-down | Panel |
+| - | - | - |
+| Ember: the sand that is used, the product name, the chosen tab | `accent` (peach) | the level's colour |
+| Level: normal, near, reached | `level.normal`, `.near`, `.reached` | `positiveTextColor`, `neutralTextColor`, `negativeTextColor` |
+| Numbers | `text` | `textColor` |
+| Labels | `subtext0` | `textColor`, 75% |
+| Sand that is left | `surface2` | `textColor`, 30% |
+| Empty blocks | `surface0` | `textColor`, 22% |
+| Lines | `line` | `textColor`, 25% |
+
+Green, yellow and red in bars and sand mean a level and nothing else. Numbers keep the text colour at every level, because the level colours are too weak for text on a light panel. Token types have their own colours in `tokenType`.
+
+## Values and their shapes
+
+| State | Number | Bar | Hourglass |
+| - | - | - | - |
+| Normal | `42%` | full blocks, then dim blocks | sand in both bulbs |
+| Zero | `0%` | dim blocks | all sand at the top |
+| Nearly used | label in bold with `!` | full blocks, near colour | almost empty top |
+| Reached | `100%`, label in bold with `!` | one solid bar without gaps | empty top |
+| Old reading | paler, with "3h old" beside it | half-height grey blocks | grey sand |
+| Not known, or the window has reset | `–` | a dot for each block | no sand, paler frame |
+
+- A bar never looks full below 100%, and never empty above 0%.
+- After `resets_at` the old percent is not shown at all.
+- A token count that is behind is paler. Yesterday's count is never shown as today's.
+
+## Type
+
+The user's own font. Sizes are multiples of the normal text size (`Mocha.textSize`), so they follow the system setting.
+
+| Use | Size | Weight |
+| - | - | - |
+| The one big number | 4 × | Black |
+| The period's total | 2 × | Bold |
+| Numbers beside a bar | 1.4 × | Bold |
+| Product name | 1.4 × | Bold |
+| Section titles, where one is needed | 1 × | Bold |
+| Text | 1 × | Normal |
+| Labels, ages, the quiet line | 0.88 × (`smallSize`) | Normal |
+
+In the panel the sizes follow its thickness, up to 2.3 times the user's font.
+
+## Space
+
+`Mocha.margin` around the drop-down, `Mocha.gap` between rows, two gaps and a `line` between sections. A label sits one small space above its number, and a bar one small space below it. Bars are 14 pixels high under the big number, 8 elsewhere.
+
+## Words
+
+- Short, plain and in sentence case: "5-hour limit", "Weekly limit", "today". Panel labels: "5h", "week", "today".
+- Say what is: "Not signed in", "Claude Code not found", "No plan limits", "has reset since the last reading".
+- Percent is always "used", never "left".
+- Ages: "read 2m ago". Old ones begin with "Old reading".
+- Never a daily percentage. Today is a token count, "on this computer".
+- Cost is "estimated", with `≥` when it is partial. A model without a price says "no price".
+- No blame, no jokes in errors, no exclamation marks in sentences.
+
+## The panel
+
+Order: hourglass, 5-hour limit, weekly limit, a line, today's tokens. Another limit, such as one for a single model, joins only from the moment it is nearly used. From 40 pixels on, and in vertical panels, labels stand above the numbers. Narrow vertical panels leave out the percent sign to keep the digits big. The width stays the same while the numbers change; only another state changes it.
+
+Problems with setup replace the limits by a few words. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
+
+## The drop-down (features 7, 8 and 9)
+
+28 grid units wide (about 500 pixels), at least 22. As high as its content, up to 42 grid units; then the whole content scrolls together, heading included, with no scrolling areas inside it. Aim for limits and graph without scrolling.
+
+```text
+Burnglass  Sample data                          read 2m ago
+───────────────────────────────────────────────────────────
+ ▛▀▀▀▜     42%                 <- 4 ×, Black
+  ▚▒▞      5-hour limit · resets in 2h 13m (14:13)
+  ▞▄▚      ■■■■■■■■■■■■■■■□□□□□□□□□□□□□□□□□□□□□
+ ▙███▟
+           Weekly limit         27%   resets in 3d 5h
+           ■■■■■■■■■□□□□□□□□□□□□□□□□□□□□□□□□□□□
+           Weekly limit, Opus   12%   resets in 3d 5h
+           ■■■■□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□
+───────────────────────────────────────────────────────────
+1 month  90 days  1 year  All time            Tokens  Cost
+612M tokens                    <- 2 ×, Bold
+      ▂▅▇▃    ▂▆█▅▃
+▂▄▅▃▆█████▅▂▄███████▆▃         <- square steps, peach
+16 Dec                                              14 Jan
+───────────────────────────────────────────────────────────
+Input       Cache read   Cache write   Output      Replies
+5.2M        560M         36M           6.4M        4,310
+▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
+───────────────────────────────────────────────────────────
+Opus 4.1        ■■■■■■□□□□     54%    331M        $412.10
+Sonnet 4.5      ■■■□□□□□□□     32%    198M         $88.00
+───────────────────────────────────────────────────────────
+The history counts Claude Code on this computer only. ...
+```
+
+- **Limits.** The hourglass and the big number belong to the most pressing limit. The others follow in the server's order, each as one row with its bar. When every limit is unknown, the big number is a dash.
+- **Graph.** The period also applies to the totals and the models below it. The chosen period and unit are peach and bold with a line under them, so that colour is not the only signal.
+- **Models.** Share bars are peach, because a share is not a level.
+- **Setup.** `SetupView` takes the place of the limits: an hourglass without sand, one sentence, and one button.

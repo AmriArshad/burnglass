@@ -19,7 +19,7 @@ Item {
     // The heaviest weight that it will ever have
     property int reserveWeight: weight
     readonly property int fittedSize: Math.max(6, Math.floor(fit > 0 && hundred.advanceWidth > 0
-        ? Math.min(size, fit / hundred.advanceWidth * 100) : size))
+        ? Math.min(size, 0.96 * fit / hundred.advanceWidth * 100) : size))  // small text is a bit wider than its share
 
     // Measured on a "0", so that figures of one size always share a baseline.
     implicitHeight: Math.ceil(-digit.tightBoundingRect.y)

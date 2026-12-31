@@ -86,16 +86,17 @@ MouseArea {
         color: Kirigami.Theme.focusColor
     }
 
-    Grid {
+    // A layout and not a positioner, because it keeps everything on whole pixels.
+    GridLayout {
         id: content
         anchors.centerIn: parent
         columns: panel.vertical ? 1 : 20
-        horizontalItemAlignment: Grid.AlignHCenter
-        verticalItemAlignment: Grid.AlignVCenter
-        spacing: panel.vertical ? Math.round(6 + panel.thickness * 0.08) : Math.round(6 + panel.thickness * 0.1)
+        rowSpacing: Math.round(6 + panel.thickness * 0.08)
+        columnSpacing: Math.round(6 + panel.thickness * 0.1)
 
         Hourglass {
             id: glass
+            Layout.alignment: Qt.AlignCenter
             readonly property var limit: panel.summary.message ? null : panel.summary.pressing
             readonly property string level: limit ? limit.level : "normal"
             block: Math.max(1, Math.floor(panel.vertical ? Math.min(panel.inner / 7, 4) : (panel.thickness - 2) / 10))
@@ -107,6 +108,7 @@ MouseArea {
         }
 
         Figure {
+            Layout.alignment: Qt.AlignCenter
             visible: panel.summary.message !== null && !panel.vertical
             text: panel.summary.message ? panel.summary.message.text : ""
             color: Kirigami.Theme.textColor
@@ -114,8 +116,9 @@ MouseArea {
             weight: panel.summary.message && panel.summary.message.alert ? Font.Bold : Font.Normal
         }
         Text {
+            Layout.alignment: Qt.AlignCenter
             visible: panel.summary.message !== null && panel.vertical
-            width: panel.inner
+            Layout.preferredWidth: panel.inner
             text: panel.summary.message ? panel.summary.message.brief : ""
             textFormat: Text.PlainText
             wrapMode: Text.WordWrap
@@ -132,6 +135,7 @@ MouseArea {
             model: 3  // the third is there only when it matters
 
             LimitCell {
+                Layout.alignment: Qt.AlignCenter
                 required property int index
                 limit: [panel.summary.session, panel.summary.week, panel.summary.extra][index]
                 visible: panel.summary.message === null && limit !== null
@@ -149,6 +153,7 @@ MouseArea {
 
         // How old, right beside the numbers that are old.
         Text {
+            Layout.alignment: Qt.AlignCenter
             visible: panel.summary.stale && panel.summary.message === null
             text: (panel.summary.oldAge ? panel.summary.oldAge + (panel.stacked ? "\n" : " ") : "")
                 + i18nc("an old reading, after its age: 3h old", "old")
@@ -163,13 +168,15 @@ MouseArea {
         }
 
         Rectangle {
+            Layout.alignment: Qt.AlignCenter
             visible: panel.summary.showTokens
-            width: panel.vertical ? Math.round(panel.inner * 0.6) : 1
-            height: panel.vertical ? 1 : Math.round(panel.inner * 0.7)
+            Layout.preferredWidth: panel.vertical ? Math.round(panel.inner * 0.6) : 1
+            Layout.preferredHeight: panel.vertical ? 1 : Math.round(panel.inner * 0.7)
             color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
         }
 
         TokenCell {
+            Layout.alignment: Qt.AlignCenter
             visible: panel.summary.showTokens
             text: panel.vertical ? panel.summary.tokensBrief : panel.summary.tokensText
             old: panel.summary.tokensOld || panel.summary.tokens === null

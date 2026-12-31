@@ -31,7 +31,7 @@ Item {
         settled = known;
     }
     Behavior on shown {
-        enabled: glass.settled && Kirigami.Units.longDuration > 0
+        enabled: glass.settled && Kirigami.Units.longDuration > 1
         NumberAnimation {
             duration: Kirigami.Units.longDuration
             easing.type: Easing.OutCubic
