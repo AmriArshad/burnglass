@@ -24,7 +24,7 @@ Rectangle {
     Kirigami.Theme.highlightColor: Mocha.accent
 
     Layout.minimumWidth: Kirigami.Units.gridUnit * 22
-    Layout.minimumHeight: Kirigami.Units.gridUnit * 18
+    Layout.minimumHeight: Kirigami.Units.gridUnit * 12
     Layout.preferredWidth: Kirigami.Units.gridUnit * 28
     Layout.preferredHeight: Math.min(content.implicitHeight + 2 * Mocha.margin, Kirigami.Units.gridUnit * 42)
 
