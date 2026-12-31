@@ -1,0 +1,126 @@
+# Burnglass plan
+
+Written 1 January 2027. The lead agent keeps this file true: tick features, correct findings, and say how each finding was checked.
+
+## What the owner asked for
+
+- A KDE widget for the top bar that shows how much of the Claude limits is used, for the week and for the day.
+- A click opens a drop-down with more detail: tokens, cost as an API estimate, limits, and a graph of tokens over time for 1 month, 90 days, 1 year and all time.
+- Connecting an account should feel like it does in T3 Code: sign in once, and the rest is read for you.
+- The T3 Code usage page is the starting point, but Burnglass needs its own look.
+- The repo stays private until everything is done. Then it becomes public, so that other people can use it. The owner gives the yes for that step, and posts about it on X.
+
+### The reference screen, in words
+
+T3 Code's usage page has a period switch and a switch between cost, tokens and limits along the top. Below that, a big total with the session count sits beside a filled line graph of tokens per day. Then come a row of totals (processed, cached input, uncached input, output, cache savings), one stacked bar of token types with a legend, and a table of models with cost, share and tokens, each with a thin bar for its share. Take the information from it, not the look.
+
+## The product
+
+**Panel.** The 5-hour limit, the weekly limit and today's tokens. It must be readable at a glance, at the usual panel heights, in horizontal and vertical panels, and in light and dark themes. Claude plans have no daily limit, so "the day" is today's token count. Do not show a daily percentage.
+
+**Drop-down.** In order of importance:
+
+1. Limits: each meter that Claude Code reports, percent used, the time until it resets, and the age of the reading.
+2. The history graph, with 1 month, 90 days, 1 year and all time, and a switch between tokens and estimated cost.
+3. Totals for the chosen period, and the split by token type.
+4. The breakdown by model.
+5. One quiet line that says what is counted (see "What the graph can and cannot count").
+
+**States to design, not only the normal one:** first run with no data, Claude Code not installed, not signed in, a stale reading, a limit that is nearly used, a limit that is reached, and a model with no known price.
+
+**Look.** Its own identity, built on the hourglass and burn idea. The owner likes app designs that are bold, retro and playful, and the Catppuccin Mocha colours. Make the one number that matters most clearly the biggest. Separate things with space and thin lines, not boxes. The panel part follows the user's Plasma theme. Motion only where it helps.
+
+## Findings
+
+"Checked" was seen on 1 January 2027 while this plan was written. Everything else must be checked before code relies on it.
+
+### Reading the limits
+
+- **Main way.** `claude -p "/usage" --output-format stream-json --verbose` runs a local command. Checked with Claude Code 2.1.358: it ends in a few seconds, and reports 0 turns and 0 tokens.
+- The [Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) says that the assistant message in that output carries `usage_report`, with `rate_limits.limits`: rows with `kind` (such as `session`, `weekly_all`, `weekly_scoped`), `percent`, `resets_at`, `scope`, `severity` and `is_active`. It comes only when the user is signed in with a Claude plan. The docs call the shape experimental, so parse it defensively and fall back to "no reading". Not checked: the test machine had no plan sign-in, so the rows were never seen. **The first test on the owner's PC must confirm this.**
+- Add `--no-session-persistence`, `--strict-mcp-config` and a limited `--setting-sources`, and run it in an empty folder, so that a reading leaves no session file and starts no project hooks. Checked: these flags are accepted together. Not checked: that user-level hooks stay quiet.
+- The [costs page](https://code.claude.com/docs/en/costs) says that the request for plan limits can itself be rate limited, and that Claude Code then shows a last-known reading. Read slowly (every 5 minutes or more, and when the drop-down opens), back off after a failure, and always show the age.
+- **Second way, optional.** The [status line](https://code.claude.com/docs/en/statusline) gets `rate_limits.five_hour` and `rate_limits.seven_day`, each with `used_percentage` and `resets_at`, after a session's first reply. It needs a change to the user's Claude Code settings, so it must be opt-in and must keep an existing status line.
+
+### Signing in
+
+- Anthropic's [legal page](https://code.claude.com/docs/en/legal-and-compliance), checked: third-party developers may not offer Claude.ai login in their own apps, and may not "collect, store, or intermediate Claude.ai credentials or session tokens". Sign-in must complete through Anthropic's own flow. The Claude Code and Anthropic names and logos may not be part of a product's name or logo.
+- So the "Sign in" button opens a terminal with `claude auth login`, and `claude auth status --json` tells the widget whether it worked. Use only the signed-in yes or no and the plan type from that output, and never save the account's email address.
+
+### Reading the tokens
+
+- Claude Code writes sessions to `~/.claude/projects/<project>/<session>.jsonl`, with subagents in `<session>/subagents/`. Respect `CLAUDE_CONFIG_DIR`.
+- Each assistant line has `timestamp`, `requestId`, `message.id`, `message.model` and `message.usage`. One reply is written as several lines, and forked sessions repeat lines. Count each message and request once, with the highest value of each token field. Skip the model `<synthetic>`. T3 Code (MIT) solves the same problem, so its behaviour is a useful comparison.
+- `usage` splits into input, cache read, cache write (5 minutes and 1 hour, which cost different amounts) and output, with thinking tokens inside output.
+- Logs can be large. Remember how far each file was read, and read only what is new.
+- Days follow the user's local time zone. Test the hours around midnight and daylight saving.
+
+### Keeping the history
+
+- Checked in the [settings reference](https://code.claude.com/docs/en/settings-reference): Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`). Sessions from Claude Desktop are kept.
+- So Burnglass keeps its own archive under `$XDG_DATA_HOME/burnglass`, as daily totals per model. A total never goes down because a log was deleted. Reading the same log twice must not count it twice.
+
+### Importing T3 Code's history
+
+- Possible, from its [source](https://github.com/pingdotgg/t3code), read on 1 January 2027: the server keeps `usage-scan-cache-v23.json` in its state folder (`userdata` under its base folder), with usage records that stay after Claude Code deletes the transcript. Its default is 92 days (`usageHistoryRetentionDays`), and it can be set to `unlimited`.
+- The file is internal, compact and versioned (the name was `v23` that day), so support the versions that you can test and refuse others with a clear message. Not checked: a real file from a real install.
+- Import only the Claude records, read only, once per file. Days that both sources cover must not be counted twice.
+
+### What the graph can and cannot count
+
+Local logs cover this computer only. Claude in the browser, on a phone, on another computer and in cloud sessions counts toward the limits but is not in the graph. The widget says so in one line.
+
+### Cost estimate
+
+The cost is what the same tokens would cost on the API at list price. It is not a bill. Ship a small price table with its date and [source](https://platform.claude.com/docs/en/about-claude/pricing), including cache prices. A model without a price shows its tokens and "no price", and the total says that it is partial.
+
+### Existing widgets
+
+[Limit Rings](https://github.com/Flexomatic81/limit-rings) (MIT) and [claude-usage-kdewidget](https://github.com/Davidaprilio/claude-usage-kdewidget) (GPL) are reported to read the login token and call an undocumented endpoint. Burnglass does not. [plasma-prayer-times](https://github.com/AmriArshad/plasma-prayer-times) is the owner's own Plasma 6 widget: a Python script that prints JSON, with a QML front end. The same shape suits Burnglass.
+
+### Testing Plasma in the cloud
+
+- Ubuntu 24.04 has Plasma 5.27, which is too old. The `kdeneon/plasma:user` Docker image is also 5.27.
+- Checked: the Ubuntu 26.10 (`stonking`) archive has Plasma 6.7.5 with `plasma-sdk`, and 26.04 (`resolute`) has 6.6.4. Not checked: running them in a container with a virtual screen. Build that first, because every screen needs it.
+- The KDE neon and Arch package servers were blocked by the network settings that day.
+- Only the owner can test Arch Linux with a real Wayland panel, a real signed-in Claude Code, and real history.
+
+## Features, one pull request each
+
+Agree the JSON between the Python side and the QML side in feature 1. After that, features in the same group can be built at the same time.
+
+**Group A, first**
+
+- [ ] 1. **Base.** Folder layout, widget metadata (`com.github.amriarshad.burnglass`), the JSON contract in `docs/data.md`, a sample-data generator, `scripts/check.sh` (unit tests, QML lint, and a scan for personal data), and a container that shows the widget in real Plasma 6 and saves a screenshot.
+
+**Group B, side by side**
+
+- [ ] 2. **Token reader.** Reads Claude Code's logs into daily totals per model. Includes duplicates, subagents, broken lines and partly written files.
+- [ ] 3. **Limit reader.** Reads the limits and the sign-in state through the `claude` command, with the age of the reading, back-off and clear error states.
+- [ ] 4. **Panel view.** Built on sample data, with every state in "The product".
+- [ ] 5. **Cost estimate.** The price table and the calculation.
+
+**Group C, side by side after B**
+
+- [ ] 6. **History archive.** Lasting daily totals that survive deleted logs. Needs 2.
+- [ ] 7. **Drop-down: limits, totals and models.** Needs 3 and 5.
+- [ ] 8. **Drop-down: history graph.** 1 month, 90 days, 1 year and all time, tokens or cost, with the exact number on hover. Built on sample data, then joined to 6.
+
+**Group D, side by side after C**
+
+- [ ] 9. **Sign-in and first run.** The guided path from a new install to the first reading.
+- [ ] 10. **T3 Code import.** Needs 6.
+- [ ] 11. **Settings.** What the panel shows, how often to read, and the import.
+
+**Group E, last**
+
+- [ ] 12. **Ready for other people.** `install.sh`, update and uninstall, a README with screenshots from sample data, a licence, and a clean install in a fresh container by an agent that follows only the README.
+- [ ] 13. **Whole-product review.** A fresh agent tests everything together, checks the login and privacy rules in the code, and scans the full git history for personal data.
+
+Then stop and give the owner: the install steps for Arch Linux, screenshots of each view, and a short list of what only they can test. Problems that the owner finds become new pull requests.
+
+## Waits for the owner
+
+- The licence. Suggested: MIT.
+- Making the repo public, and any release.
+- Everything on X. The owner posts it. Pictures for it use sample data.
