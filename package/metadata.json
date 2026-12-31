@@ -1,0 +1,14 @@
+{
+    "KPackageStructure": "Plasma/Applet",
+    "KPlugin": {
+        "Authors": [{ "Name": "AmriArshad" }],
+        "Category": "System Information",
+        "Description": "Shows your Claude limits and token history",
+        "Icon": "chronometer",
+        "Id": "com.github.amriarshad.burnglass",
+        "Name": "Burnglass",
+        "Version": "0.1.0",
+        "Website": "https://github.com/AmriArshad/burnglass"
+    },
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

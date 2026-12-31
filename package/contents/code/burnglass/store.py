@@ -1,0 +1,44 @@
+"""Where Burnglass keeps its files, and how it writes them safely."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+from pathlib import Path
+
+
+def data_dir() -> Path:
+    """Our own folder. XDG says that a relative XDG_DATA_HOME must be ignored."""
+    base = os.environ.get("XDG_DATA_HOME", "")
+    root = Path(base) if os.path.isabs(base) else Path.home() / ".local" / "share"
+    return root / "burnglass"
+
+
+def claude_dir() -> Path:
+    """Claude Code's folder. Only its projects/ logs may be read, never its login."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+
+
+def read_json(name: str) -> object | None:
+    """A file from data_dir(), or None when it does not exist. Broken JSON raises ValueError."""
+    try:
+        return json.loads((data_dir() / name).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+
+
+def write_json(name: str, value: object) -> None:
+    """Replaces a file in data_dir() in one step, readable by this user only."""
+    folder = data_dir()
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    handle, temporary = tempfile.mkstemp(dir=folder, prefix=f".{name}.")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            json.dump(value, out, separators=(",", ":"))
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, folder / name)
+    except BaseException:
+        os.unlink(temporary)
+        raise
