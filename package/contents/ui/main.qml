@@ -16,26 +16,24 @@ PlasmoidItem {
         sampleState: Plasmoid.configuration.sampleState
     }
 
-    toolTipMainText: "Burnglass"
-    toolTipTextFormat: Text.PlainText
-    toolTipSubText: {
-        const reply = source.reply;
-        if (!reply) {
-            return i18n("Loading");
-        }
-        const lines = reply.limits.meters.map(m => Format.hasReset(m, source.now)
-            ? i18n("%1: %2", m.label, Format.resets(m, source.now))
-            : i18n("%1: %2, %3", m.label, Format.percent(m.percent), Format.resets(m, source.now)));
-        lines.push(i18n("Limits: %1", Format.age(reply.limits.read_at, source.now)));
-        return (reply.sample ? [i18n("Sample data")] : []).concat(lines).join("\n");
+    PanelSummary {
+        id: panelSummary
+        backend: source
     }
+
+    toolTipMainText: panelSummary.title
+    toolTipTextFormat: Text.PlainText
+    toolTipSubText: panelSummary.tooltip
+    // A path, because the theme has no icon of ours.
+    Plasmoid.icon: decodeURIComponent(Qt.resolvedUrl("../icons/burnglass.svg").toString().replace(/^file:\/\//, ""))
 
     preferredRepresentation: compactRepresentation
 
     compactRepresentation: PanelView {
-        backend: source
+        summary: panelSummary
         vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
-        onToggled: root.expanded = !root.expanded
+        expanded: root.expanded
+        onToggled: open => root.expanded = open
     }
 
     fullRepresentation: PopupView {
