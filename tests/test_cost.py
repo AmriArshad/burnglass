@@ -8,15 +8,15 @@ from unittest import mock
 
 from tests.support import backend  # noqa: F401
 from burnglass import cost, sample
-from burnglass.contract import Cost, Tokens
+from burnglass.contract import PROMPT_BANDS, Cost, Tokens, prompt_band
 
 DAY = "2027-01-14"
 MIXED = Tokens(input=1_000_000, cache_read=10_000_000, cache_write_5m=2_000_000,
                cache_write_1h=500_000, output=300_000)
 
 
-def usd(model, tokens=Tokens(input=1_000_000), day=DAY):
-    got = cost.cost_of(model, tokens, day)
+def usd(model, tokens=Tokens(input=1_000_000), day=DAY, band=0):
+    got = cost.cost_of(model, tokens, day, band)
     return got and got.usd
 
 
@@ -24,21 +24,21 @@ class CalculationTest(unittest.TestCase):
     def test_worked_by_hand(self):
         # Opus 4.1: 1 x 15 + 10 x 1.50 + 2 x 18.75 + 0.5 x 30 + 0.3 x 75 = 105
         # Without a cache: 13.5 x 15 + 0.3 x 75 = 225
-        self.assertEqual(cost.cost_of("claude-opus-4-1-20250805", MIXED, DAY), Cost(105.0, 120.0))
+        self.assertEqual(cost.cost_of("claude-opus-4-1-20250805", MIXED, DAY, 0), Cost(105.0, 120.0))
         # Opus 5.6: 1 x 4 + 10 x 0.20 + 2 x 5 + 0.5 x 8 + 0.3 x 20 = 26
         # Without a cache: 13.5 x 4 + 0.3 x 20 = 60
-        self.assertEqual(cost.cost_of("claude-opus-5-6", MIXED, DAY), Cost(26.0, 34.0))
+        self.assertEqual(cost.cost_of("claude-opus-5-6", MIXED, DAY, 0), Cost(26.0, 34.0))
         # Haiku 5.5: 0.10 + 10 x 0.01 + 2 x 0.125 + 0.5 x 0.20 + 0.3 x 0.50 = 0.70
         # Without a cache: 13.5 x 0.10 + 0.3 x 0.50 = 1.50
-        self.assertEqual(cost.cost_of("claude-haiku-5-5", MIXED, DAY), Cost(0.7, 0.8))
+        self.assertEqual(cost.cost_of("claude-haiku-5-5", MIXED, DAY, 0), Cost(0.7, 0.8))
 
     def test_savings_are_negative_when_nothing_was_read_again(self):
         # Sonnet 4.6: a 1-hour write costs 6, plain input 3.
-        got = cost.cost_of("claude-sonnet-4-6", Tokens(cache_write_1h=1_000_000), DAY)
+        got = cost.cost_of("claude-sonnet-4-6", Tokens(cache_write_1h=1_000_000), DAY, 0)
         self.assertEqual(got, Cost(6.0, -3.0))
 
     def test_no_tokens_cost_nothing(self):
-        self.assertEqual(cost.cost_of("claude-opus-5", Tokens(), DAY), Cost(0.0, 0.0))
+        self.assertEqual(cost.cost_of("claude-opus-5", Tokens(), DAY, 0), Cost(0.0, 0.0))
 
     def test_no_float_drift(self):
         # With floats, 3 x 0.1 gives 0.30000000000000004.
@@ -49,6 +49,45 @@ class CalculationTest(unittest.TestCase):
         for day, price in (("2026-09-28", 0.2), ("2026-10-06", 0.2), ("2026-10-07", 0.1),
                            (DAY, 0.1), ("2024-01-01", 0.2)):
             self.assertEqual(usd("claude-sonnet-5-5", read, day), price, day)
+
+
+class BandTest(unittest.TestCase):
+    def test_a_prompt_must_be_over_the_limit(self):
+        """The pricing page: "up to 100,000" and "over 100,000". The old premium: "> 200K"."""
+        for prompt, band in ((0, 0), (99_999, 0), (100_000, 0), (100_001, 100_000),
+                             (200_000, 100_000), (200_001, 200_000), (900_000, 200_000)):
+            self.assertEqual(prompt_band(Tokens(input=prompt)), band, prompt)
+
+    def test_the_prompt_is_all_input_and_no_output(self):
+        self.assertEqual(prompt_band(Tokens(25_000, 25_000, 25_000, 25_000, 500_000)), 0)
+        for more in (Tokens(1), Tokens(0, 1), Tokens(0, 0, 1), Tokens(0, 0, 0, 1)):
+            self.assertEqual(prompt_band(Tokens(25_000, 25_000, 25_000, 25_000) + more), 100_000)
+
+    def test_worked_by_hand(self):
+        # Haiku 5.5 over 100,000: 0.50 + 10 x 0.05 + 2 x 0.625 + 0.5 x 1 + 0.3 x 2.50 = 3.50
+        # Without a cache: 13.5 x 0.50 + 0.3 x 2.50 = 7.50
+        for band in (100_000, 200_000):
+            self.assertEqual(cost.cost_of("claude-haiku-5-5", MIXED, DAY, band), Cost(3.5, 4.0))
+        # Sonnet 4 over 200,000: 6 + 10 x 0.60 + 2 x 7.50 + 0.5 x 12 + 0.3 x 22.50 = 39.75
+        # Without a cache: 13.5 x 6 + 0.3 x 22.50 = 87.75
+        self.assertEqual(cost.cost_of("claude-sonnet-4-20250514", MIXED, "2025-09-01", 200_000),
+                         Cost(39.75, 48.0))
+
+    def test_only_where_and_when_a_long_prompt_cost_more(self):
+        for model, day, band, price in (
+            ("claude-sonnet-4-5", "2026-01-10", 100_000, 3),
+            ("claude-sonnet-4-5", "2026-01-10", 200_000, 6),
+            ("claude-sonnet-4-5@20250929", "2026-01-10", 200_000, 6),
+            ("us.anthropic.claude-sonnet-4-5-20250929-v1:0", "2026-01-10", 200_000, 3),
+            ("us.anthropic.claude-haiku-5-5", DAY, 200_000, 0.5),
+            ("claude-opus-4-6[1m]", "2026-03-12", 200_000, 10),
+            ("claude-opus-4-6[1m]", "2026-03-13", 200_000, 5),
+            ("claude-sonnet-4-6", "2026-03-12", 200_000, 6),
+            ("claude-sonnet-4-6", "2026-03-13", 200_000, 3),
+            ("claude-opus-5-6", DAY, 200_000, 4),
+            ("claude-haiku-4-5", DAY, 200_000, 1),
+        ):
+            self.assertEqual(usd(model, day=day, band=band), price, (model, day, band))
 
 
 class ModelTest(unittest.TestCase):
@@ -82,7 +121,7 @@ class ModelTest(unittest.TestCase):
     def test_never_raises(self):
         for model, tokens, day in ((None, MIXED, DAY), (["x"], MIXED, DAY), (7, MIXED, DAY),
                                    ("claude-opus-5", None, DAY), ("claude-opus-5", MIXED, None)):
-            self.assertIsNone(cost.cost_of(model, tokens, day))
+            self.assertIsNone(cost.cost_of(model, tokens, day, 0))
 
 
 class TableTest(unittest.TestCase):
@@ -112,11 +151,16 @@ class TableTest(unittest.TestCase):
                     date.fromisoformat(start)
                     self.assertLessEqual(start, self.table["date"])
                 for price in model["prices"]:
+                    if over := price.pop("over", None):
+                        self.assertIn(over.pop("prompt"), PROMPT_BANDS)
+                        self.assertIs(over.pop("bedrock", False), False)
+                        self.assertEqual(set(over), set(cost.TYPES))
+                        self.assertTrue(all(over[kind] > price[kind] for kind in cost.TYPES))
                     self.assertEqual(set(price), set(cost.TYPES))
                     self.assertGreater(min(price.values()), 0)
 
     def test_published_ratios(self):
-        """The pricing page's multipliers. Output is five times the input on every model."""
+        """The pricing page's multipliers. Normal output is five times the input on every model."""
         reads = {"claude-fable-5-2": 0.025, "claude-mythos-5-2": 0.025,
                  "claude-fable-5-1": 0.025, "claude-mythos-5-1": 0.025,
                  "claude-opus-5-6": 0.05, "claude-opus-5-5": 0.05,
@@ -129,6 +173,10 @@ class TableTest(unittest.TestCase):
                 for kind, ratio in (("cache_read", reads.get(name, 0.1)), ("cache_write_5m", 1.25),
                                     ("cache_write_1h", 2), ("output", 5)):
                     self.assertAlmostEqual(price[kind], price["input"] * ratio, 9, kind)
+                for over in (p["over"] for p in model["prices"] if "over" in p):
+                    for kind, ratio in (("cache_read", 0.1), ("cache_write_5m", 1.25),
+                                        ("cache_write_1h", 2)):
+                        self.assertAlmostEqual(over[kind], over["input"] * ratio, 9, kind)
 
     def test_a_broken_table_is_reported_and_prices_nothing(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -147,8 +195,8 @@ class TableTest(unittest.TestCase):
 class SampleTest(unittest.TestCase):
     def test_sample_costs_are_worked_out_in_the_same_way(self):
         """Sample prices are invented, so compare the shape: both scale with the input price."""
-        real = cost.cost_of(sample.BIG, MIXED, DAY)
-        made_up = sample.price_of(sample.BIG, MIXED, DAY)
+        real = cost.cost_of(sample.BIG, MIXED, DAY, 0)
+        made_up = sample.price_of(sample.BIG, MIXED, DAY, 0)
         self.assertAlmostEqual(made_up.usd / 10, real.usd / 15)
         self.assertAlmostEqual(made_up.cache_savings_usd / 10, real.cache_savings_usd / 15)
 

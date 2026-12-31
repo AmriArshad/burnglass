@@ -78,7 +78,7 @@ The cost is what the same tokens would cost on the API at list price. It is not 
 Checked on 31 December 2026 against that page and Anthropic's release notes:
 
 - Cache reads do not cost the same share of the input price on every model: 0.1, 0.05 or 0.025 times. Cache writes are 1.25 times (5 minutes) and 2 times (1 hour) on every model.
-- Haiku 5.5 costs five times as much for a prompt of more than 100,000 tokens. Daily totals do not know the length of a prompt, so the estimate uses the lower price and can be too low.
+- Haiku 5.5 costs five times as much for a prompt of more than 100,000 tokens. So the archive keeps long and short prompts apart ("Prompt bands" in [data.md](data.md)).
 - [prices.md](prices.md) lists everything that the estimate leaves out.
 
 ### Existing widgets

@@ -7,22 +7,17 @@ update the table.
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import fields
 from decimal import Decimal
 from functools import cache
 from pathlib import Path
 
 from .contract import Cost, Tokens
+from .models import on_bedrock, plain_id
 
 TABLE = Path(__file__).with_name("prices.json")
 TYPES = tuple(f.name for f in fields(Tokens))
 MILLION = Decimal(1_000_000)
-
-# The same model has other names on Bedrock (us.anthropic.claude-x-20250805-v1:0) and on
-# Google Cloud (claude-x@20250805). Claude Code can add [1m] for the long context window.
-_BEDROCK = re.compile(r"(?:[a-z-]+\.)?anthropic\.(claude-[a-z0-9-]+?)(?:-v\d+(?::\d+)?)?")
-_GOOGLE = re.compile(r"(claude-[a-z0-9-]+)@(\d{8})")
 
 
 @cache
@@ -36,35 +31,31 @@ def _prices_by_id() -> dict[str, list[dict]]:
     return {name: model["prices"] for model in _table()["models"] for name in model["ids"]}
 
 
-def _plain_id(model: str) -> str:
-    """The Claude API's name for the model. A name with an unknown shape stays as it is."""
-    model = model.removesuffix("[1m]")
-    if match := _BEDROCK.fullmatch(model):
-        return match[1]
-    if match := _GOOGLE.fullmatch(model):
-        return f"{match[1]}-{match[2]}"
-    return model
-
-
-def _price_on(model: str, day: str) -> dict | None:
+def _price_for(model: str, day: str, band: int) -> dict | None:
     # Only whole ids that the table lists. A similar name can be a model with another price.
-    prices = _prices_by_id().get(_plain_id(model))
+    prices = _prices_by_id().get(plain_id(model))
     if prices is None:
         return None
     # The oldest price has no "from", so it also covers earlier days.
-    return [price for price in prices if price.get("from", "") <= day][-1]
+    price = [price for price in prices if price.get("from", "") <= day][-1]
+    over = price.get("over")  # the price of a longer prompt
+    if over and band >= over["prompt"] and (over.get("bedrock", True) or not on_bedrock(model)):
+        return over
+    return price
 
 
-def cost_of(model: str, tokens: Tokens, day: str) -> Cost | None:
-    """The API list price on that day, or None when the model has no known price."""
+def cost_of(model: str, tokens: Tokens, day: str, band: int) -> Cost | None:
+    """The API list price on that day, or None when the model has no known price.
+
+    All the tokens must be from replies in the same band, see contract.prompt_band.
+    """
     try:
-        price = _price_on(model, day)
+        price = _price_for(model, day, band)
         if price is None:
             return None
         usd = sum(getattr(tokens, name) * price[name] for name in TYPES)
         uncached = (tokens.total - tokens.output) * price["input"] + tokens.output * price["output"]
-        return Cost(usd=float(usd / MILLION),
-                    cache_savings_usd=float((uncached - usd) / MILLION))
+        return Cost(usd=float(usd / MILLION), cache_savings_usd=float((uncached - usd) / MILLION))
     except Exception:  # called for every row; price_table reports a table that cannot be read
         return None
 

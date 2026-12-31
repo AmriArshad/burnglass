@@ -7,12 +7,12 @@ from burnglass.contract import Cost, DayUsage, LimitState, Meter, Tokens
 TODAY = "2027-01-14"
 
 
-def price_of(model, tokens, day):
-    return Cost(tokens.total / 100, 1.0) if model != "claude-sample-9" else None
+def price_of(model, tokens, day, band):
+    return Cost(tokens.total / 100 * (2 if band else 1), 1.0) if model != "claude-sample-9" else None
 
 
-def row(day, model="claude-opus-4-1", output=100):
-    return DayUsage(day, model, Tokens(1, 2, 3, 4, output - 10), 2)
+def row(day, model="claude-opus-4-1", output=100, band=0):
+    return DayUsage(day, model, Tokens(1, 2, 3, 4, output - 10), 2, band)
 
 
 class TokensTest(unittest.TestCase):
@@ -44,6 +44,25 @@ class TotalsTest(unittest.TestCase):
 
     def test_nothing_costs_zero(self):
         self.assertEqual(doc.totals([], price_of)["cost"]["usd"], 0)
+
+    def test_bands_have_their_own_price_and_one_sum(self):
+        entry, = doc.by_model([row(TODAY), row(TODAY, output=50, band=100_000)], price_of)
+        self.assertEqual((entry["tokens"]["total"], entry["replies"]), (150, 4))
+        self.assertEqual(entry["cost"]["usd"], 2.0)  # 1.00 + 2 x 0.50
+
+    def test_ids_of_one_model_are_one_row(self):
+        dated = "claude-haiku-4-5-20251001"
+        ids = [dated, dated + "[1m]", "claude-haiku-4-5@20251001",
+               f"us.anthropic.{dated}-v1:0", f"anthropic.{dated}-v1:0[1m]"]
+        seen = []
+
+        def price(model, tokens, day, band):
+            seen.append(model)
+            return price_of(model, tokens, day, band)
+        entries = doc.by_model([row(TODAY, i) for i in ids] + [row(TODAY, "claude-haiku-5")], price)
+        self.assertEqual([(e["model"], e["name"], e["tokens"]["total"]) for e in entries],
+                         [(dated, "Haiku 4.5", 500), ("claude-haiku-5", "Haiku 5", 100)])
+        self.assertEqual(seen[:5], ids)  # the price can depend on the platform
 
     def test_models_with_most_tokens_first(self):
         rows = [row(TODAY, "b", 20), row(TODAY, "a", 90), row("2027-01-13", "b", 80)]
@@ -106,7 +125,11 @@ class LimitsTest(unittest.TestCase):
             "claude-3-5-sonnet-20241022": "Sonnet 3.5",
             "claude-haiku-5": "Haiku 5",
             "other-model": "other-model",
-            "claude-opus-5[1m]": "claude-opus-5[1m]",
+            "claude-opus-5[1m]": "Opus 5",
+            "claude-opus-4-5@20251101": "Opus 4.5",
+            "global.anthropic.claude-opus-4-6-v1": "Opus 4.6",
+            "us.anthropic.claude-haiku-4-5-20251001-v1:0": "Haiku 4.5",
+            "vendor/claude-opus-5": "vendor/claude-opus-5",
         }.items():
             self.assertEqual(doc.model_name(model), name)
 

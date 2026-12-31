@@ -6,8 +6,9 @@ from collections.abc import Callable, Iterable
 
 from .contract import CONTRACT_VERSION, Cost, DayUsage, LimitState, Meter, Problem, Tokens
 from .days import add_days, day_range
+from .models import plain_id
 
-PriceOf = Callable[[str, Tokens, str], Cost | None]
+PriceOf = Callable[[str, Tokens, str, int], Cost | None]
 
 NEAR_PERCENT = 80
 PERIODS = {"30d": 30, "90d": 90, "365d": 365, "all": None}
@@ -35,7 +36,7 @@ def meter_label(meter: Meter) -> str:
 
 def model_name(model: str) -> str:
     """claude-opus-4-1-20250805 becomes Opus 4.1. Other names stay as they are."""
-    parts = model.split("-")
+    parts = plain_id(model).split("-")
     if parts[0] != "claude" or len(parts) < 3 or not all(p.isalnum() for p in parts):
         return model
     if len(parts[-1]) == 8 and parts[-1].isdigit():
@@ -53,7 +54,7 @@ def totals(rows: Iterable[DayUsage], price_of: PriceOf) -> dict:
     for row in rows:
         tokens += row.tokens
         replies += row.replies
-        cost = price_of(row.model, row.tokens, row.day)
+        cost = price_of(row.model, row.tokens, row.day, row.band)
         if cost is None:
             unpriced += row.tokens.total
         else:
@@ -74,10 +75,10 @@ def totals(rows: Iterable[DayUsage], price_of: PriceOf) -> dict:
 
 
 def by_model(rows: Iterable[DayUsage], price_of: PriceOf) -> list[dict]:
-    """One entry per model, the most tokens first."""
+    """One entry per model, the most tokens first. Its ids on other platforms count as one."""
     groups: dict[str, list[DayUsage]] = {}
     for row in rows:
-        groups.setdefault(row.model, []).append(row)
+        groups.setdefault(plain_id(row.model), []).append(row)
     entries = [
         {"model": model, "name": model_name(model)} | totals(group, price_of)
         for model, group in groups.items()
