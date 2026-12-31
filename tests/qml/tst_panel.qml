@@ -183,6 +183,8 @@ TestCase {
         compare(s.extra.label, "A very long…");
         compare(s.pressing, s.extra);
         verify(texts(show(s, false, 32)).includes("97%"));
+        const over = make([limitOf("session", 42), limitOf("weekly_scoped", 97, "near", { resets_at: noon })]);
+        compare(over.extra, null);
     }
 
     function test_stale() {
@@ -254,6 +256,11 @@ TestCase {
         s.backend.fail("scan", { source: "backend", code: "internal", message: "It broke." });
         verify(s.tokensOld);
         verify(s.tooltip.includes("or more (not up to date)"));
+        for (const [problem, old] of [[{ source: "archive", code: "archive_unreadable" }, true],
+                [{ source: "tokens", code: "internal" }, true], [{ source: "tokens", code: "log_unreadable" }, false]]) {
+            const one = normal((r, backend) => backend.commandProblems = { scan: [problem] });
+            compare(one.tokensOld, old, problem.code);
+        }
         const later = normal((r, backend) => backend.clock = noon + 601);
         verify(later.tokensOld);
         compare(later.tokensText, "29.9M");
