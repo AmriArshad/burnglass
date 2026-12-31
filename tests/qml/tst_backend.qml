@@ -137,6 +137,45 @@ TestCase {
         compare(at(100300), "scan,limits");
     }
 
+    function test_limits_are_due_when_the_script_says_so() {
+        const backend = makeStandIn();
+        const at = seconds => {
+            backend.log = [];
+            backend.runDue(seconds);
+            backend.running = [];
+            return backend.log.includes("limits");
+        };
+        const next = seconds => backend.finish("limits", 0,
+            answer({limits: {meters: [], next_try_at: seconds}}));
+        verify(at(100000));
+        next(100310);
+        verify(!at(100309));  // the interval is over, the script's wait is not
+        verify(at(100310));
+        verify(!at(100330));  // asked just now
+        next(103000);
+        verify(!at(102999));  // back-off
+        next(203000);
+        verify(at(103000));  // a day ahead: from a wrong clock, so the interval counts
+    }
+
+    function test_a_new_interval_asks_again() {
+        const backend = makeStandIn();
+        backend.intervalSeconds = 600;
+        verify(backend.log[0].startsWith("limits"));
+    }
+
+    function test_an_overtaken_answer_is_checked_again() {
+        const backend = makeStandIn();
+        backend.run("limits");
+        backend.run("history");
+        backend.finish("limits", 0, answer({setup: "ready"}));
+        backend.finish("history", 0, answer({setup: "signed_out", history: null}));
+        compare(backend.log, ["limits", "history", "snapshot"]);
+        backend.finish("snapshot", 0, answer({setup: "ready"}));
+        compare(backend.reply.setup, "ready");
+        compare(backend.log.length, 3);
+    }
+
     function test_options() {
         const backend = makeStandIn();
         backend.opened();

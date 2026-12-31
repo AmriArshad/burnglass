@@ -32,8 +32,11 @@ Item {
     property var lastRun: ({})
     property var waiting: ({})
     property bool historyWanted: false
+    // Commands that were running when another one saved something.
+    property var overtaken: []
 
     readonly property int scanSeconds: 120
+    readonly property int maxWaitSeconds: 3600
     readonly property string script: decodeURIComponent(
         Qt.resolvedUrl("../../code/main.py").toString().replace(/^file:\/\//, ""))
 
@@ -91,6 +94,14 @@ Item {
     function finish(command, exitCode, text) {
         running = running.filter(name => name !== command);
         accept(command, exitCode, text);
+        // This command may have read the saved data just before another one changed it.
+        if (overtaken.includes(command)) {
+            overtaken = overtaken.filter(name => name !== command);
+            request("snapshot");
+        }
+        if (["scan", "limits", "import-t3"].includes(command)) {
+            overtaken = running;
+        }
         if (command in waiting) {
             const options = waiting[command];
             delete waiting[command];
@@ -134,8 +145,9 @@ Item {
         delete left.snapshot;
         failures = left;
         commandProblems = Object.assign({}, commandProblems, {[command]: parsed.command_problems});
-        // Commands work out what they print at their end, so the last to arrive is the newest.
-        // Do not compare times here: the clock can be set back.
+        // Commands work out what they print at their end, so the last to arrive is the newest,
+        // and finish() checks again when two overlap. Do not compare times here: the clock can
+        // be set back.
         reply = parsed;
         if (command === "history") {
             history = parsed.history;
@@ -172,8 +184,19 @@ Item {
         if (due("scan", scanSeconds)) {
             run("scan");
         }
-        if (due("limits", intervalSeconds)) {
+        // The script knows best when the next reading is due, also during back-off. A time that
+        // is too far ahead comes from a clock that was wrong.
+        const next = reply && !reply.sample ? reply.limits.next_try_at : null;
+        const known = next && next - now <= Math.max(maxWaitSeconds, intervalSeconds);
+        if (known ? now >= next && due("limits", 60) : due("limits", intervalSeconds)) {
             run("limits");
+        }
+    }
+
+    // The known next_try_at belongs to the old interval, so ask for a new one.
+    onIntervalSecondsChanged: {
+        if (reply) {
+            request("limits");
         }
     }
 

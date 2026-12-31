@@ -21,7 +21,7 @@ def refresh(now: int, interval: int, opened: bool, force: bool) -> LimitState:
     """Asks Claude Code when a reading is due, saves the result and returns it. Slow.
 
     `interval` is the wanted number of seconds between readings. `opened` means that the user
-    just opened the drop-down, so a reading may come sooner. Back-off wins over both. `force` means that the user just
-    signed in or asked for a reading: it wins over back-off.
+    just opened the drop-down, so a reading may come sooner. Back-off wins over both. `force`
+    means that the user just signed in or asked for a reading: it wins over back-off.
     """
     return _NOT_BUILT

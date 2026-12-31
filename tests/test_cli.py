@@ -173,6 +173,16 @@ class WiringTest(unittest.TestCase):
         run("limits", "--force")
         self.assertEqual(refresh.call_args.args[1:], (300, False, True))
 
+    def test_a_crash_while_reading_keeps_the_last_good_reading(self):
+        good = LimitState(True, True, "max", "ok", 5, 6, (Meter("session", 12, None),))
+        self.patch(limits, "load", return_value=good)
+        self.patch(limits, "refresh", side_effect=OSError("private"))
+        code, doc = run("limits")
+        self.assertEqual((code, doc["limits"]["status"], len(doc["limits"]["meters"])), (0, "ok", 1))
+        self.assertEqual([(p["source"], p["code"]) for p in doc["command_problems"]],
+                         [("limits", "internal")])
+        self.assertEqual(doc["problems"], [])
+
     def test_only_limits_asks_claude(self):
         refresh = self.patch(limits, "refresh")
         for command in ("snapshot", "scan", "history", "import-t3"):

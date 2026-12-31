@@ -77,10 +77,13 @@ def run(args: argparse.Namespace) -> dict:
         if args.command == "import-t3":
             imported = _attempt("import", command_problems,
                                 partial(t3import.import_history, args.path), None)
-        read_limits = partial(limits.load, now)
+        state = None
         if args.command == "limits":
-            read_limits = partial(limits.refresh, now, args.interval, args.opened, args.force)
-        state = _attempt("limits", problems, read_limits, LimitState(status="failed"))
+            refresh = partial(limits.refresh, now, args.interval, args.opened, args.force)
+            state = _attempt("limits", command_problems, refresh, None)
+        if state is None:  # not asked for, or it crashed: the last good reading is still there
+            load = partial(limits.load, now)
+            state = _attempt("limits", problems, load, LimitState(status="failed"))
         rows = _attempt("archive", problems, archive.daily, None)
         price_of, prices = cost.cost_of, _attempt("cost", problems, cost.price_table, None)
         now = int(time.time())  # a slow command must not print an old time

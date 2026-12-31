@@ -48,7 +48,7 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
     "status": "ok",            // none, ok, failed, no_plan; see below
     "read_at": 1799927880,     // when these meters were read, not when we last tried
     "stale_at": 1799928780,    // from this moment on the reading is stale
-    "next_try_at": 1799928180,
+    "next_try_at": 1799928180, // when the next reading is due, back-off included; or null
     "meters": [ {
       "kind": "session",       // the server's word: session, weekly_all, weekly_scoped, or new ones
       "group": "session",
@@ -192,13 +192,14 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage] or None` |
 | `t3import.py` | feature 10 | `import_history(path) -> dict` |
 
-- **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. `cli.py` guards each call, also against bugs, which it reports as `internal`. One exception: `cost_of` is called for every row and must never raise. It must return `None` instead. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` should not raise for a failed reading: it saves the problem in the `LimitState` with the last good meters.
+- **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. `cli.py` guards each call, also against bugs, which it reports as `internal`. When `limits.refresh` fails in this way, the problem is a command problem, and the document shows what `limits.load` returns. One exception: `cost_of` is called for every row and must never raise. It must return `None` instead. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` should not raise for a failed reading: it saves the problem in the `LimitState` with the last good meters.
 - **tokens.** `scan` returns every new or changed reply once. `Reply.key` must be the same in every file that repeats the reply: a short hash of `message.id` and `requestId`. `marks` is plain JSON that only `tokens.py` understands, and `{}` means "read everything".
 - **archive.** `add` saves replies and marks together or not at all, so a crash can neither lose nor repeat a reply. A key that is already there keeps its day and gets the highest value of each token field (`Tokens.highest`). It must be safe to run while another command runs, because `scan` and `history` can overlap.
   `daily` returns `None` until a scan or an import was saved, and `[]` when one was saved and found nothing.
 - **Imports.** `add_import` runs once per `file_id`. For each day and model it keeps the higher total of our own logs and the import, and never adds them.
 - **limits.** `installed`, `signed_in` and `plan` go in; the account's email address never does. The server's `severity` words are `normal`, `warning` and `critical` today, and may change. `kind` values that are new must pass through.
 - **Two widgets.** Each panel can have its own widget, and all of them run the same commands. `limits.py` must hold `store.locked("limits")` while it checks whether a reading is due, runs `claude` and writes `limits.json`. The second one then finds a fresh reading and does not run `claude` again. `load` needs no lock, because files are replaced in one step.
+- **When to read.** The widget runs `limits` when `next_try_at` has passed, so every try must save a new one: after a good reading `read_at` plus the interval, after a failure the end of the back-off. A back-off lasts one hour at most, because the widget does not believe a longer wait than that or the interval. A `read_at` or `next_try_at` that a wrong clock put too far ahead must not stop a reading.
 - **After a sign-in.** `force` skips the interval and the back-off, and checks the sign-in state too. It does not skip the lock.
 - **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` by `limits.py`, the archive by `archive.py`. Use `store.write_json` for JSON.
 
