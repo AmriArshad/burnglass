@@ -159,6 +159,26 @@ class TableTest(unittest.TestCase):
                     self.assertEqual(set(price), set(cost.TYPES))
                     self.assertGreater(min(price.values()), 0)
 
+    def test_published_prices(self):
+        """Input and output on the pricing page, typed in by hand on 31 December 2026.
+
+        The ratios cannot see a row that belongs to another model. This can.
+        """
+        page = {
+            "claude-fable-5-2": (8, 40), "claude-mythos-5-2": (8, 40),
+            "claude-fable-5-1": (10, 50), "claude-mythos-5-1": (10, 50),
+            "claude-fable-5": (10, 50), "claude-mythos-5": (10, 50),
+            "claude-opus-5-6": (4, 20), "claude-opus-5-5": (4, 20), "claude-opus-5": (5, 25),
+            "claude-opus-4-8": (5, 25), "claude-opus-4-7": (5, 25), "claude-opus-4-6": (5, 25),
+            "claude-opus-4-5": (5, 25), "claude-opus-4-1": (15, 75), "claude-opus-4": (15, 75),
+            "claude-sonnet-5-6": (2, 10), "claude-sonnet-5-5": (2, 10), "claude-sonnet-5": (2, 10),
+            "claude-sonnet-4-6": (3, 15), "claude-sonnet-4-5": (3, 15), "claude-sonnet-4": (3, 15),
+            "claude-haiku-5-5": (0.1, 0.5), "claude-haiku-4-5": (1, 5),
+        }
+        ours = {model["ids"][0]: (model["prices"][-1]["input"], model["prices"][-1]["output"])
+                for model in self.table["models"] if "source" not in model}
+        self.assertEqual(ours, page)
+
     def test_published_ratios(self):
         """The pricing page's multipliers. Normal output is five times the input on every model."""
         reads = {"claude-fable-5-2": 0.025, "claude-mythos-5-2": 0.025,

@@ -87,7 +87,7 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
 }
 ```
 
-**ModelTotals** is Totals plus `"model": "claude-opus-4-1-20250805"` and `"name": "Opus 4.1"`, the most tokens first. `model` is the Claude API's id. The forms of that id on Bedrock and Google Cloud, and with `[1m]`, are part of the same entry (`models.py`). A model without a price has `usd: null`.
+**ModelTotals** is Totals plus `"model": "claude-opus-4-1"` and `"name": "Opus 4.1"`, the most tokens first. `model` is the Claude API's id without the date of the snapshot. All ids of a model are one entry: with and without a date, with `[1m]`, and the forms on Bedrock and Google Cloud (`models.py`). A model without a price has `usd: null`.
 
 **`history`**, only from the `history` command. It is `null` in the same cases as `usage_today`. A history that was read and is empty has `first_day: null` and no `days`.
 
@@ -188,7 +188,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `contract.py`, `days.py`, `store.py`, `document.py`, `cli.py`, `sample.py` | feature 1 | shared; keep changes small |
 | `tokens.py` | feature 2 | `scan(claude_dir, marks) -> ScanResult` |
 | `limits.py` | feature 3 | `load(now) -> LimitState`, `refresh(now, interval, opened, force) -> LimitState` |
-| `models.py` | feature 5 | `plain_id(model) -> str`, `on_bedrock(model) -> bool` |
+| `models.py` | feature 5 | `plain_id(model) -> str`, `undated_id(model) -> str`, `on_bedrock(model) -> bool` |
 | `cost.py` | feature 5 | `cost_of(model, tokens, day, band) -> Cost or None`, `price_table() -> dict` |
 | `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage] or None` |
 | `t3import.py` | feature 10 | `import_history(path) -> dict` |

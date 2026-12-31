@@ -6,6 +6,7 @@ import re
 
 _BEDROCK = re.compile(r"(?:[a-z-]+\.)?anthropic\.(claude-[a-z0-9-]+?)(?:-v\d+(?::\d+)?)?")
 _GOOGLE = re.compile(r"(claude-[a-z0-9-]+)@(\d{8})")
+_DATED = re.compile(r"(claude-[a-z0-9-]+)-\d{8}")
 _LONG_CONTEXT = "[1m]"  # Claude Code's mark for the long context window
 
 
@@ -25,3 +26,14 @@ def plain_id(model: str) -> str:
 
 def on_bedrock(model: str) -> bool:
     return _BEDROCK.fullmatch(model.removesuffix(_LONG_CONTEXT)) is not None
+
+
+def undated_id(model: str) -> str:
+    """One id for all ids of a model: plain_id without the snapshot date.
+
+    To join rows on the screen. Prices need plain_id, because a new snapshot can cost something
+    else.
+    """
+    model = plain_id(model)
+    match = _DATED.fullmatch(model)
+    return match[1] if match else model

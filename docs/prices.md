@@ -26,6 +26,7 @@ The prompt is all input of one reply: plain input, cache reads and cache writes.
 
 - The logs do not say that the 1M context window was on, but the size of the prompt does: without it, these models refused more than 200,000 tokens. For Sonnet 4 and 4.5 the window ended on 30 April 2026, so no later reply can be over the limit.
 - No Anthropic page still states the higher price of Sonnet 4.5 and 4.6. Their launch posts say that the price stayed the same as the model before ([4.5](https://www.anthropic.com/news/claude-sonnet-4-5), [4.6](https://www.anthropic.com/news/claude-sonnet-4-6)), the [release notes](https://platform.claude.com/docs/en/release-notes/overview) say that the higher price counted for Sonnet 4.5, and the [end of it](https://claude.com/resources/articles/1m-context-ga) names Sonnet 4.6.
+- The sources give only the input and output price of a prompt over 200,000 tokens. The cache prices for it are worked out with the standard multipliers: cache read 0.1, 5-minute write 1.25, 1-hour write 2. For Haiku 5.5 the pricing page states them all.
 - **Google Cloud** [publishes](https://cloud.google.com/model-garden/partner-models/pricing) the higher prices of Haiku 5.5 and Sonnet 4.5 too. Newer ids look the same there as on the Claude API.
 - **Bedrock** ids get the higher price for Haiku 5.5 only, which Amazon's model card lists as "Long Context" (seen in a search result; the page itself was blocked here). Opus 4.6 had it only on Anthropic's own platform. For the Sonnet models we could not read Amazon's price list, so the table has `"bedrock": false` and the estimate can be too low.
 - Imported daily totals do not know the length of a prompt. They get the normal price.
@@ -55,4 +56,5 @@ Sonnet 3, Claude 2 and older models have no price: they were gone or going when 
 3. **Changed price:** keep the old price and add a new one after it with `"from": "YYYY-MM-DD"`, the first day of the new price. The first price of a model has no `from`.
    A price for longer prompts goes in `over`. A limit that is not in `PROMPT_BANDS` in `contract.py` must be added there, and it only works for replies that are read after that.
 4. Set `date` to the day on which you compared the whole page.
-5. Run `scripts/check.sh`. A test compares the cache prices with the published multipliers. If a new model has other multipliers, the pricing page must say so; then add it to the test.
+5. Type the input and output prices from the page into `test_published_prices` too. Do not copy them from the table: the test is there to catch a slip.
+6. Run `scripts/check.sh`. A test compares the cache prices with the published multipliers. If a new model has other multipliers, the pricing page must say so; then add it to the test.

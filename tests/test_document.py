@@ -52,7 +52,7 @@ class TotalsTest(unittest.TestCase):
 
     def test_ids_of_one_model_are_one_row(self):
         dated = "claude-haiku-4-5-20251001"
-        ids = [dated, dated + "[1m]", "claude-haiku-4-5@20251001",
+        ids = [dated, "claude-haiku-4-5", dated + "[1m]", "claude-haiku-4-5@20251001",
                f"us.anthropic.{dated}-v1:0", f"anthropic.{dated}-v1:0[1m]"]
         seen = []
 
@@ -61,8 +61,8 @@ class TotalsTest(unittest.TestCase):
             return price_of(model, tokens, day, band)
         entries = doc.by_model([row(TODAY, i) for i in ids] + [row(TODAY, "claude-haiku-5")], price)
         self.assertEqual([(e["model"], e["name"], e["tokens"]["total"]) for e in entries],
-                         [(dated, "Haiku 4.5", 500), ("claude-haiku-5", "Haiku 5", 100)])
-        self.assertEqual(seen[:5], ids)  # the price can depend on the platform
+                         [("claude-haiku-4-5", "Haiku 4.5", 600), ("claude-haiku-5", "Haiku 5", 100)])
+        self.assertEqual(seen[:6], ids)  # the price can depend on the platform and the date
 
     def test_models_with_most_tokens_first(self):
         rows = [row(TODAY, "b", 20), row(TODAY, "a", 90), row("2027-01-13", "b", 80)]
@@ -91,6 +91,13 @@ class HistoryTest(unittest.TestCase):
         got = doc.history([], TODAY, price_of, None)
         self.assertEqual((got["first_day"], got["days"]), (None, []))
         self.assertEqual(got["periods"]["all"]["tokens"]["total"], 0)
+
+    def test_a_model_with_and_without_a_date_is_one_row_everywhere(self):
+        rows = [row(TODAY, "claude-opus-4-5"), row(TODAY, "claude-opus-4-5-20251101")]
+        got = doc.history(rows, TODAY, price_of, None)
+        for part in (got["periods"]["30d"], got["days"][-1]):
+            self.assertEqual([(m["model"], m["tokens"]["total"]) for m in part["models"]],
+                             [("claude-opus-4-5", 200)])
 
     def test_not_known_is_null(self):
         self.assertIsNone(doc.history(None, TODAY, price_of, None))
