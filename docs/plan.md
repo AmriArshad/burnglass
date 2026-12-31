@@ -38,6 +38,7 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 
 - **Main way.** `claude -p "/usage" --output-format stream-json --verbose` runs a local command. Checked with Claude Code 2.1.358: it ends in a few seconds, and reports 0 turns and 0 tokens.
 - The [Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) says that the assistant message in that output carries `usage_report`, with `rate_limits.limits`: rows with `kind` (such as `session`, `weekly_all`, `weekly_scoped`), `percent`, `resets_at`, `scope`, `severity` and `is_active`. It comes only when the user is signed in with a Claude plan. The docs call the shape experimental, so parse it defensively and fall back to "no reading". Not checked: the test machine had no plan sign-in, so the rows were never seen. **The first test on the owner's PC must confirm this.**
+- Read in the same reference on 31 December 2026: a row also has `group`, and `scope` holds `model.display_name` or `surface.display_name`. `severity` is `normal`, `warning` or `critical` so far. `resets_at` is an ISO 8601 time or `null`. `rate_limits` or `limits` can be `null`, and the whole report is missing for API keys, `setup-token` logins and usage-based billing. The page asks clients to classify a row by `kind` and to keep the server's rows and order.
 - Add `--no-session-persistence`, `--strict-mcp-config` and a limited `--setting-sources`, and run it in an empty folder, so that a reading leaves no session file and starts no project hooks. Checked: these flags are accepted together. Not checked: that user-level hooks stay quiet.
 - The [costs page](https://code.claude.com/docs/en/costs) says that the request for plan limits can itself be rate limited, and that Claude Code then shows a last-known reading. Read slowly (every 5 minutes or more, and when the drop-down opens), back off after a failure, and always show the age.
 - **Second way, optional.** The [status line](https://code.claude.com/docs/en/statusline) gets `rate_limits.five_hour` and `rate_limits.seven_day`, each with `used_percentage` and `resets_at`, after a session's first reply. It needs a change to the user's Claude Code settings, so it must be opt-in and must keep an existing status line.
@@ -81,7 +82,10 @@ The cost is what the same tokens would cost on the API at list price. It is not 
 ### Testing Plasma in the cloud
 
 - Ubuntu 24.04 has Plasma 5.27, which is too old. The `kdeneon/plasma:user` Docker image is also 5.27.
-- Checked: the Ubuntu 26.10 (`stonking`) archive has Plasma 6.7.5 with `plasma-sdk`, and 26.04 (`resolute`) has 6.6.4. Not checked: running them in a container with a virtual screen. Build that first, because every screen needs it.
+- Checked by running it: the `ubuntu:26.10` Docker image with Plasma 6.7.5 from the Ubuntu archive runs a real plasmashell panel. KWin runs as a Wayland compositor inside a virtual X screen (Xvfb), which gives screenshots and mouse clicks. One picture takes 6 to 10 seconds. See `docs/development.md`.
+- Checked in that panel: Plasma5Support's `executable` data source still runs a script asynchronously in Plasma 6.7, and passes a 400 kB document whole. A source name runs again only when it is new or was disconnected.
+- Checked: the scripting call `showConfigurationInterface()` opens nothing there, so the test opens the settings window through the context menu. KWin's file capability must be removed for it to start in a container.
+- Not checked: Plasma older than 6.7, a real graphics card, fractional scaling.
 - The KDE neon and Arch package servers were blocked by the network settings that day.
 - Only the owner can test Arch Linux with a real Wayland panel, a real signed-in Claude Code, and real history.
 

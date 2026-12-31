@@ -1,0 +1,32 @@
+# Real Plasma 6 on a virtual screen, for screenshots and QML lint.
+# Build it with scripts/container-build.sh. Everything comes from the Ubuntu archive.
+FROM ubuntu:26.10
+
+# Only needed behind a proxy or with a nearer mirror. Docker keeps HTTPS_PROXY
+# out of the finished image. A private CA comes in as the build secret "ca".
+ARG UBUNTU_MIRROR=http://archive.ubuntu.com/ubuntu
+
+# kwin's file capability is removed because a container may not grant it, and then kwin
+# would not start at all.
+RUN --mount=type=secret,id=ca,target=/run/ca.crt,mode=0444,required=false \
+    set -eu; \
+    sed -i "s|^URIs: .*|URIs: ${UBUNTU_MIRROR}|" /etc/apt/sources.list.d/ubuntu.sources; \
+    opts="-o Acquire::Retries=3"; \
+    if [ -s /run/ca.crt ]; then opts="$opts -o Acquire::https::CaInfo=/run/ca.crt"; fi; \
+    export DEBIAN_FRONTEND=noninteractive; \
+    apt-get $opts update; \
+    apt-get $opts install -y --no-install-recommends \
+        plasma-workspace plasma-desktop plasma-sdk kwin-wayland plasma-integration \
+        kde-style-breeze breeze-icon-theme fonts-noto-core fonts-hack \
+        qt6-declarative-dev-tools qt6-qmllint-plugins qml6-module-qttest \
+        kpackagetool6 libcap2-bin \
+        xvfb xdotool x11-apps imagemagick libgl1-mesa-dri \
+        dbus dbus-daemon python3 tzdata git; \
+    setcap -r /usr/bin/kwin_wayland; \
+    rm -rf /var/lib/apt/lists/*
+
+# Run as an ordinary user, the way a desktop does. The base image has one.
+RUN mkdir -p /out && chown ubuntu /out
+USER ubuntu
+ENV LANG=C.UTF-8 PATH=/usr/lib/qt6/bin:/usr/local/bin:/usr/bin:/bin
+WORKDIR /src
