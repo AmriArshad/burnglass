@@ -95,7 +95,7 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 **Group A, first**
 
-- [ ] 1. **Base.** Folder layout, widget metadata (`com.github.amriarshad.burnglass`), the JSON contract in `docs/data.md`, a sample-data generator, `scripts/check.sh` (unit tests, QML lint, and a scan for personal data), and a container that shows the widget in real Plasma 6 and saves a screenshot.
+- [x] 1. **Base.** Folder layout, widget metadata (`com.github.amriarshad.burnglass`), the JSON contract in `docs/data.md`, a sample-data generator, `scripts/check.sh` (unit tests, QML lint, and a scan for personal data), and a container that shows the widget in real Plasma 6 and saves a screenshot.
 
 **Group B, side by side**
 
