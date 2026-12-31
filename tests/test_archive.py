@@ -142,9 +142,9 @@ class RepliesTest(ArchiveCase):
 
     def test_nothing_new_writes_nothing(self):
         archive.add((Reply("ab", DAY, OPUS, Tokens(1)),), {"n": 1})
-        before = os.stat(self.file).st_mtime_ns
+        os.utime(self.file, (5, 5))
         archive.add((Reply("ab", DAY, OPUS, Tokens(1)),), {"n": 1})
-        self.assertEqual(os.stat(self.file).st_mtime_ns, before)
+        self.assertEqual(os.stat(self.file).st_mtime, 5)
 
     def test_only_this_user_can_read_it(self):
         old = os.umask(0)
@@ -234,9 +234,9 @@ class FileTest(ArchiveCase):
                 self.refused_and_untouched("archive_unreadable")
 
     def test_a_file_of_another_program_is_left_alone(self):
-        self.file.parent.mkdir(parents=True)
+        self.some_history()
         db = sqlite3.connect(self.file)
-        db.execute("CREATE TABLE theirs (x)")
+        db.execute("PRAGMA application_id = 1")  # else exactly like ours
         db.commit()
         db.close()
         self.refused_and_untouched("archive_unreadable")
@@ -328,15 +328,16 @@ for n in range(60):
         archive.add((), {})
         holder = self.child("""
 with archive._open(writing=True) as db:
-    db.execute("INSERT INTO import_file VALUES ('x')")
+    # More than SQLite keeps in memory unless it is told to.
+    db.execute("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 60000) "
+               "INSERT INTO import_file SELECT printf('%064d', i) FROM n")
     print("in", flush=True)
     sys.stdin.readline()
 """)
         self.assertEqual(holder.stdout.readline(), "in\n")
         with mock.patch.object(archive, "WAIT", 0.2):
             self.fails("archive_busy", archive.add, (), {})
-        self.assertEqual(archive.daily(), [])  # readers need not wait for a writer's work
-        subprocess.Popen(["sleep", "0.5"]).wait()
+            self.assertEqual(archive.daily(), [])  # readers need not wait for a writer's work
         waiting = self.child("archive.add((), {'n': 1}); print('done')")
         with self.assertRaises(subprocess.TimeoutExpired):
             waiting.wait(0.7)
@@ -353,13 +354,17 @@ while True:
                       for i in range(300)), {"n": n + 1})
 """
         chance, seen, journals = random.Random(1), 0, 0
+        journal = Path(f"{self.file}-journal")  # exists while a step is being written
         for _ in range(25):
             process = self.child(code)
             process.stdout.readline()
             time.sleep(chance.uniform(0, 0.06))
+            give_up = time.monotonic() + 0.5
+            while not journal.exists() and time.monotonic() < give_up:
+                pass
             process.kill()
             process.communicate()
-            journals += Path(f"{self.file}-journal").exists()
+            journals += journal.exists()
             steps = archive.load_marks().get("n", 0)
             rows = archive.daily() or []
             self.assertEqual(sum(row.replies for row in rows), 300 * steps)

@@ -111,7 +111,8 @@ def add(replies: tuple[Reply, ...], marks: dict) -> None:
         if _marks_from not in (None, _meta(db, "id")):
             marks = {}
         text = json.dumps(marks, separators=(",", ":"))
-        if text != _meta(db, "marks"):  # most scans find nothing new; spare the disk
+        # Most scans find nothing new. Not every SQLite sees by itself that nothing changes.
+        if text != _meta(db, "marks"):
             db.execute("INSERT OR REPLACE INTO meta VALUES ('marks', ?)", (text,))
 
 
