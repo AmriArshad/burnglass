@@ -110,7 +110,7 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 **Group B, side by side**
 
-- [ ] 2. **Token reader.** Reads Claude Code's logs into daily totals per model. Includes duplicates, subagents, broken lines and partly written files.
+- [x] 2. **Token reader.** Reads Claude Code's logs into daily totals per model. Includes duplicates, subagents, broken lines and partly written files.
 - [ ] 3. **Limit reader.** Reads the limits and the sign-in state through the `claude` command, with the age of the reading, back-off and clear error states.
 - [ ] 4. **Panel view.** Built on sample data, with every state in "The product".
 - [x] 5. **Cost estimate.** The price table and the calculation.
