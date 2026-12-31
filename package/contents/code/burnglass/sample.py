@@ -20,7 +20,7 @@ _PRICES = {BIG: 10.0, MIDDLE: 4.0, SMALL: 1.0}  # invented, per million input to
 PRICE_TABLE = {"date": "2027-01-01", "source": "made-up sample prices"}
 
 STATES = {
-    "normal": "both limits well below full, 400 days of history",
+    "normal": "all limits well below full, more than a year of history",
     "first-run": "Claude Code is signed in, nothing has been read yet",
     "claude-missing": "Claude Code is not installed",
     "signed-out": "Claude Code is not signed in, history exists",

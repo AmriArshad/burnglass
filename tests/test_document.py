@@ -1,0 +1,128 @@
+import unittest
+
+from tests.support import backend  # noqa: F401
+from burnglass import document as doc
+from burnglass.contract import Cost, DayUsage, LimitState, Meter, Tokens
+
+TODAY = "2027-01-14"
+
+
+def price_of(model, tokens, day):
+    return Cost(tokens.total / 100, 1.0) if model != "claude-sample-9" else None
+
+
+def row(day, model="claude-opus-4-1", output=100):
+    return DayUsage(day, model, Tokens(1, 2, 3, 4, output - 10), 2)
+
+
+class TokensTest(unittest.TestCase):
+    def test_total_and_sum(self):
+        self.assertEqual((Tokens(1, 2, 3, 4, 5) + Tokens(10, 20, 30, 40, 50)).as_dict(), {
+            "input": 11, "cache_read": 22, "cache_write_5m": 33, "cache_write_1h": 44,
+            "output": 55, "total": 165})
+
+    def test_highest_is_per_field(self):
+        self.assertEqual(Tokens(9, 0, 3, 0, 1).highest(Tokens(1, 5, 0, 0, 7)), Tokens(9, 5, 3, 0, 7))
+
+
+class TotalsTest(unittest.TestCase):
+    def test_all_priced(self):
+        got = doc.totals([row(TODAY), row(TODAY, output=50)], price_of)
+        self.assertEqual(got["replies"], 4)
+        self.assertEqual(got["cost"], {
+            "usd": 1.5, "cache_savings_usd": 2.0, "partial": False, "unpriced_tokens": 0})
+
+    def test_some_without_a_price(self):
+        got = doc.totals([row(TODAY), row(TODAY, "claude-sample-9", 70)], price_of)
+        self.assertEqual(got["cost"], {
+            "usd": 1.0, "cache_savings_usd": 1.0, "partial": True, "unpriced_tokens": 70})
+
+    def test_no_price_at_all_is_null_and_not_zero(self):
+        got = doc.totals([row(TODAY, "claude-sample-9", 70)], price_of)["cost"]
+        self.assertIsNone(got["usd"])
+        self.assertTrue(got["partial"])
+
+    def test_nothing_costs_zero(self):
+        self.assertEqual(doc.totals([], price_of)["cost"]["usd"], 0)
+
+    def test_models_with_most_tokens_first(self):
+        rows = [row(TODAY, "b", 20), row(TODAY, "a", 90), row("2027-01-13", "b", 80)]
+        got = [(m["model"], m["tokens"]["total"]) for m in doc.by_model(rows, price_of)]
+        self.assertEqual(got, [("b", 100), ("a", 90)])
+
+
+class HistoryTest(unittest.TestCase):
+    def test_period_edges(self):
+        # 30 days with today end on 16 December. The day before is outside.
+        rows = [row("2026-12-15", output=1000), row("2026-12-16", output=200), row(TODAY)]
+        periods = doc.history(rows, TODAY, price_of, None)["periods"]
+        self.assertEqual(periods["30d"]["from"], "2026-12-16")
+        self.assertEqual(periods["30d"]["tokens"]["total"], 300)
+        self.assertEqual(periods["90d"]["tokens"]["total"], 1300)
+        self.assertEqual(periods["365d"]["from"], "2026-01-15")
+        self.assertEqual(periods["all"]["from"], "2026-12-15")
+
+    def test_days_have_no_gaps(self):
+        days = doc.history([row("2027-01-11"), row("2027-01-13")], TODAY, price_of, None)["days"]
+        self.assertEqual([(d["day"][-2:], d["tokens"]["total"]) for d in days],
+                         [("11", 100), ("12", 0), ("13", 100), ("14", 0)])
+        self.assertEqual(days[1]["models"], [])
+
+    def test_empty(self):
+        got = doc.history([], TODAY, price_of, None)
+        self.assertEqual((got["first_day"], got["days"]), (None, []))
+        self.assertEqual(got["periods"]["all"]["tokens"]["total"], 0)
+
+    def test_rows_after_today_stay_visible(self):
+        got = doc.history([row("2027-01-16")], TODAY, price_of, None)
+        self.assertEqual(got["periods"]["30d"]["tokens"]["total"], 100)
+        self.assertEqual(got["days"][-1]["day"], "2027-01-16")
+
+
+class LimitsTest(unittest.TestCase):
+    def level(self, percent, severity="normal"):
+        return doc.meter_level(Meter("session", percent, None, severity=severity))
+
+    def test_levels(self):
+        self.assertEqual([self.level(p) for p in (0, 79.9, 80, 99.9, 100, 104)],
+                         ["normal", "normal", "near", "near", "reached", "reached"])
+        self.assertEqual(self.level(10, "warning"), "near")
+        self.assertEqual(self.level(10, "something new"), "normal")
+
+    def test_labels(self):
+        def label(kind, scope=None):
+            return doc.meter_label(Meter(kind, 1, None, scope=scope))
+        self.assertEqual(label("session"), "5-hour limit")
+        self.assertEqual(label("weekly_all"), "Weekly limit")
+        self.assertEqual(label("weekly_scoped", "Opus"), "Weekly limit, Opus")
+        self.assertEqual(label("new_kind"), "Other limit")
+
+    def test_model_names(self):
+        for model, name in {
+            "claude-opus-4-1-20250805": "Opus 4.1",
+            "claude-3-5-sonnet-20241022": "Sonnet 3.5",
+            "claude-haiku-5": "Haiku 5",
+            "other-model": "other-model",
+            "claude-opus-5[1m]": "claude-opus-5[1m]",
+        }.items():
+            self.assertEqual(doc.model_name(model), name)
+
+
+class DocumentTest(unittest.TestCase):
+    def build(self, state, has_tokens=False):
+        return doc.document(command="snapshot", now=1000, today=TODAY, interval=300, state=state,
+                            today_rows=[], has_tokens=has_tokens, price_of=price_of)
+
+    def test_setup(self):
+        for state, has_tokens, setup in (
+            (LimitState(), False, "first_run"),
+            (LimitState(), True, "ready"),
+            (LimitState(read_at=5), False, "ready"),
+            (LimitState(installed=False), True, "claude_missing"),
+            (LimitState(installed=True, signed_in=False, read_at=5), True, "signed_out"),
+        ):
+            self.assertEqual(self.build(state, has_tokens)["setup"], setup)
+
+    def test_stale_at(self):
+        self.assertEqual(self.build(LimitState(read_at=100))["limits"]["stale_at"], 1000)
+        self.assertIsNone(self.build(LimitState())["limits"]["stale_at"])

@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 // Wiring only: the backend, the panel view and the drop-down.
 import QtQuick
 import org.kde.plasma.core as PlasmaCore

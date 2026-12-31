@@ -2,7 +2,7 @@
 
 A KDE Plasma 6 panel widget that shows how much of your Claude limits you have used, with your full token history one click away. The name is token **burn** plus an hour**glass** counting down to the next reset.
 
-> **Status:** being built. There is nothing to install yet. The plan is in [docs/plan.md](docs/plan.md).
+> **Status:** being built. There is nothing to install yet. The plan is in [docs/plan.md](docs/plan.md), and [docs/development.md](docs/development.md) shows how to build and test it.
 
 ## What it will do
 

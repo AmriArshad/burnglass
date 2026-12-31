@@ -1,0 +1,54 @@
+import QtQuick
+import QtTest
+import "../../package/contents/ui/shared"
+
+TestCase {
+    name: "Format"
+
+    function test_tokens() {
+        const want = {0: "0", 999: "999", 1000: "1.0K", 12345: "12.3K", 99950: "100K", 999499: "999K",
+            999500: "1.0M", 29928463: "29.9M", 616000000: "616M", 1234000000: "1.2B"};
+        for (const count in want) {
+            compare(Format.tokens(Number(count)), want[count]);
+        }
+    }
+
+    function test_exact() {
+        compare(Format.exact(1234567, Qt.locale("en_US")), "1,234,567");
+    }
+
+    function test_cost() {
+        const cost = (usd, partial) => Format.cost({usd: usd, partial: partial});
+        compare(cost(null, true), "no price");
+        compare(cost(0, false), "$0.00");
+        compare(cost(0.004, false), "<$0.01");
+        compare(cost(12.345, false), "$12.35");
+        compare(cost(12, true), "≥$12.00");
+        compare(cost(1234.5, false), "$1,235");
+    }
+
+    function test_percent() {
+        compare(Format.percent(41.6), "42%");
+        compare(Format.percent(99.7), "99%");
+        compare(Format.percent(100), "100%");
+    }
+
+    function test_times() {
+        compare(Format.duration(5), "1m");
+        compare(Format.duration(3599), "1h");
+        compare(Format.duration(7980), "2h 13m");
+        compare(Format.duration(277200), "3d 5h");
+        compare(Format.age(null, 100), "not read yet");
+        compare(Format.age(100, 130), "read just now");
+        compare(Format.age(100, 220), "read 2m ago");
+    }
+
+    function test_stale_and_reset() {
+        verify(!Format.isStale({stale_at: null}, 5));
+        verify(!Format.isStale({stale_at: 100}, 99));
+        verify(Format.isStale({stale_at: 100}, 100));
+        compare(Format.resets({resets_at: 100}, 100), "has reset since");
+        compare(Format.resets({resets_at: 700}, 100), "resets in 10m");
+        compare(Format.resets({resets_at: null}, 100), "");
+    }
+}
