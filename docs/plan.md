@@ -58,6 +58,11 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 - Claude Code writes sessions to `~/.claude/projects/<project>/<session>.jsonl`, with subagents in `<session>/subagents/`. Respect `CLAUDE_CONFIG_DIR`.
 - Each assistant line has `timestamp`, `requestId`, `message.id`, `message.model` and `message.usage`. One reply is written as several lines, and forked sessions repeat lines. Count each message and request once, with the highest value of each token field. Skip the model `<synthetic>`. T3 Code (MIT) solves the same problem, so its behaviour is a useful comparison.
 - `usage` splits into input, cache read, cache write (5 minutes and 1 hour, which cost different amounts) and output, with thinking tokens inside output.
+- Checked on 31 December 2026 in the logs that Claude Code 2.1.358 wrote on the test machine, by structure only: the fields above are right, every line of a reply had the same `usage` there but its own `timestamp`, and `cache_creation_input_tokens` was the sum of the two kinds in `cache_creation`. Not checked: a real forked session, and logs of older versions.
+- Checked by running 2.1.358: `CLAUDE_CONFIG_DIR` is one folder. A comma, a colon or `~` in it is taken as part of the name. Without it, Claude Code uses `~/.claude`, also when `~/.config/claude` exists.
+- `CLAUDE_CONFIG_DIR` is often set in a shell's start file only, and Plasma may not have it then. The widget would read `~/.claude` in that case. Not solved.
+- `usage` does not hold everything: tokens of an [advisor](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool), of a [compaction inside a request](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold) and of a model that [another one took over from](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing) are only in `usage.iterations`. Read in the API docs; not seen in a real log. T3 Code counts the advisor's too, but not the other two.
+- The [sessions page](https://code.claude.com/docs/en/sessions) says that the log format is internal and can change with any release. Claude Code can also shorten a log after a compaction (`CLAUDE_CODE_TRANSCRIPT_LOCAL_GC`), so a file can be rewritten.
 - Logs can be large. Remember how far each file was read, and read only what is new.
 - Days follow the user's local time zone. Test the hours around midnight and daylight saving.
 
@@ -79,6 +84,12 @@ Local logs cover this computer only. Claude in the browser, on a phone, on anoth
 ### Cost estimate
 
 The cost is what the same tokens would cost on the API at list price. It is not a bill. Ship a small price table with its date and [source](https://platform.claude.com/docs/en/about-claude/pricing), including cache prices. A model without a price shows its tokens and "no price", and the total says that it is partial.
+
+Checked on 31 December 2026 against that page and Anthropic's release notes:
+
+- Cache reads do not cost the same share of the input price on every model: 0.1, 0.05 or 0.025 times. Cache writes are 1.25 times (5 minutes) and 2 times (1 hour) on every model.
+- Haiku 5.5 costs five times as much for a prompt of more than 100,000 tokens. So the archive keeps long and short prompts apart ("Prompt bands" in [data.md](data.md)).
+- [prices.md](prices.md) lists everything that the estimate leaves out.
 
 ### Existing widgets
 
@@ -104,10 +115,10 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 **Group B, side by side**
 
-- [ ] 2. **Token reader.** Reads Claude Code's logs into daily totals per model. Includes duplicates, subagents, broken lines and partly written files.
+- [x] 2. **Token reader.** Reads Claude Code's logs into daily totals per model. Includes duplicates, subagents, broken lines and partly written files.
 - [ ] 3. **Limit reader.** Reads the limits and the sign-in state through the `claude` command, with the age of the reading, back-off and clear error states.
 - [ ] 4. **Panel view.** Built on sample data, with every state in "The product".
-- [ ] 5. **Cost estimate.** The price table and the calculation.
+- [x] 5. **Cost estimate.** The price table and the calculation.
 
 **Group C, side by side after B**
 

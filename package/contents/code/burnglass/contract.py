@@ -6,6 +6,9 @@ from dataclasses import dataclass, field, fields
 
 CONTRACT_VERSION = 1
 
+# Some API prices are higher for a prompt over one of these sizes, in tokens.
+PROMPT_BANDS = (100_000, 200_000)
+
 
 @dataclass(frozen=True)
 class Tokens:
@@ -32,6 +35,15 @@ class Tokens:
         return {f.name: getattr(self, f.name) for f in fields(self)} | {"total": self.total}
 
 
+def prompt_band(tokens: Tokens) -> int:
+    """The largest limit in PROMPT_BANDS that the prompt of one reply is over, or 0.
+
+    Only for one whole reply, after its log lines are joined. The band of a sum means nothing.
+    """
+    prompt = tokens.total - tokens.output  # cached tokens count too
+    return max((limit for limit in PROMPT_BANDS if prompt > limit), default=0)
+
+
 @dataclass(frozen=True)
 class Reply:
     """One reply from Claude, already joined from all its log lines."""
@@ -44,12 +56,13 @@ class Reply:
 
 @dataclass(frozen=True)
 class DayUsage:
-    """What one model used on one local day."""
+    """What one model used on one local day, in replies of one prompt band."""
 
     day: str
     model: str
     tokens: Tokens
     replies: int
+    band: int = 0  # from prompt_band(); 0 also when only daily totals are known
 
 
 @dataclass(frozen=True)
