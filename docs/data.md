@@ -188,7 +188,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `contract.py`, `days.py`, `store.py`, `document.py`, `cli.py`, `sample.py` | feature 1 | shared; keep changes small |
 | `tokens.py` | feature 2 | `scan(claude_dir, marks) -> ScanResult` |
 | `limits.py` | feature 3 | `load(now) -> LimitState`, `refresh(now, interval, opened, force) -> LimitState` |
-| `cost.py` | feature 5 | `cost_of(model, tokens, day) -> Cost or None`, `price_table() -> dict or None` |
+| `cost.py` | feature 5 | `cost_of(model, tokens, day) -> Cost or None`, `price_table() -> dict` |
 | `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage] or None` |
 | `t3import.py` | feature 10 | `import_history(path) -> dict` |
 
@@ -197,6 +197,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 - **archive.** `add` saves replies and marks together or not at all, so a crash can neither lose nor repeat a reply. A key that is already there keeps its day and gets the highest value of each token field (`Tokens.highest`). It must be safe to run while another command runs, because `scan` and `history` can overlap.
   `daily` returns `None` until a scan or an import was saved, and `[]` when one was saved and found nothing.
 - **Imports.** `add_import` runs once per `file_id`. For each day and model it keeps the higher total of our own logs and the import, and never adds them.
+- **cost.** List price in standard mode. [prices.md](prices.md) says what that leaves out and how to update the table. `price_table` raises when the table cannot be read, so that the document says so.
 - **limits.** `installed`, `signed_in` and `plan` go in; the account's email address never does. The server's `severity` words are `normal`, `warning` and `critical` today, and may change. `kind` values that are new must pass through.
 - **Two widgets.** Each panel can have its own widget, and all of them run the same commands. `limits.py` must hold `store.locked("limits")` while it checks whether a reading is due, runs `claude` and writes `limits.json`. The second one then finds a fresh reading and does not run `claude` again. `load` needs no lock, because files are replaced in one step.
 - **When to read.** The widget runs `limits` when `next_try_at` has passed, so every try must save a new one: after a good reading `read_at` plus the interval, after a failure the end of the back-off. A back-off lasts one hour at most, because the widget does not believe a longer wait than that or the interval. A `read_at` or `next_try_at` that a wrong clock put too far ahead must not stop a reading.
