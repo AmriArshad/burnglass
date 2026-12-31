@@ -21,7 +21,8 @@ MouseArea {
             const meter = Format.meter(reply.limits, kind);
             return meter && !Format.hasReset(meter, backend.now) ? Format.percent(meter.percent) : "–";
         };
-        return [part("session"), part("weekly_all"), Format.tokens(reply.usage_today.tokens.total)]
+        const today = reply.usage_today ? Format.tokens(reply.usage_today.tokens.total) : "–";
+        return [part("session"), part("weekly_all"), today]
             .join(vertical ? "\n" : "  ");
     }
 
@@ -36,6 +37,7 @@ MouseArea {
         width: panel.vertical ? panel.width : implicitWidth
         horizontalAlignment: Text.AlignHCenter
         text: panel.label
+        textFormat: Text.PlainText
         font: panel.vertical ? Kirigami.Theme.smallFont : Kirigami.Theme.defaultFont
         fontSizeMode: Text.HorizontalFit
         minimumPixelSize: 6

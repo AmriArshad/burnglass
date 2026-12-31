@@ -24,6 +24,10 @@ TestCase {
         compare(cost(0.004, false), "<$0.01");
         compare(cost(12.345, false), "$12.35");
         compare(cost(12, true), "≥$12.00");
+        compare(cost(0.004, true), "≥$0.00");  // not "less than": the real cost may be high
+        compare(cost(12.349, true), "≥$12.34");
+        compare(cost(0.29, true), "≥$0.29");
+        compare(cost(1999.9, true), "≥$1,999");
         compare(cost(1234.5, false), "$1,235");
     }
 
@@ -41,6 +45,7 @@ TestCase {
         compare(Format.age(null, 100), "not read yet");
         compare(Format.age(100, 130), "read just now");
         compare(Format.age(100, 220), "read 2m ago");
+        compare(Format.age(9000, 100), "read at an unknown time");
     }
 
     function test_stale_and_reset() {

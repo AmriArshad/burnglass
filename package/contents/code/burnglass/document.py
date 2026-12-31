@@ -85,7 +85,12 @@ def by_model(rows: Iterable[DayUsage], price_of: PriceOf) -> list[dict]:
     return sorted(entries, key=lambda e: (-e["tokens"]["total"], e["model"]))
 
 
-def history(rows: list[DayUsage], today: str, price_of: PriceOf, prices: dict | None) -> dict:
+def history(
+    rows: list[DayUsage] | None, today: str, price_of: PriceOf, prices: dict | None
+) -> dict | None:
+    """None when nothing is known, which is not the same as an empty history."""
+    if rows is None:
+        return None
     first = min((row.day for row in rows), default=None)
     by_day: dict[str, list[DayUsage]] = {}
     for row in rows:
@@ -109,14 +114,21 @@ def history(rows: list[DayUsage], today: str, price_of: PriceOf, prices: dict | 
     return {"first_day": first, "prices": prices, "periods": periods, "days": days}
 
 
-def _setup(state: LimitState, has_tokens: bool) -> str:
+def _setup(state: LimitState, has_tokens: bool, unreadable: bool) -> str:
     if state.installed is False:
         return "claude_missing"
     if state.signed_in is False:
         return "signed_out"
-    if state.read_at is None and not has_tokens:
+    if state.read_at is None and not has_tokens and not unreadable:
         return "first_run"
     return "ready"
+
+
+def _stale_at(read: int | None, now: int, interval: int) -> int | None:
+    if read is None:
+        return None
+    # A reading from the future means that the clock was set back. Its age is not known.
+    return now if read > now else read + stale_after(interval)
 
 
 def document(
@@ -126,13 +138,22 @@ def document(
     today: str,
     interval: int,
     state: LimitState,
-    today_rows: list[DayUsage],
-    has_tokens: bool,
+    rows: list[DayUsage] | None,
     price_of: PriceOf,
     problems: Iterable[Problem] = (),
+    command_problems: Iterable[Problem] = (),
+    unreadable: bool = False,
     sample: str | None = None,
 ) -> dict:
-    """The part of the document that every command prints."""
+    """The part of the document that every command prints.
+
+    `rows` None means that the usage is not known. `unreadable` means that something saved
+    could not be read, so this may look like a first run but is not one.
+    """
+    usage_today = None
+    if rows is not None:
+        today_rows = [row for row in rows if row.day == today]
+        usage_today = totals(today_rows, price_of) | {"models": by_model(today_rows, price_of)}
     read = state.read_at
     return {
         "contract": CONTRACT_VERSION,
@@ -140,7 +161,7 @@ def document(
         "sample": sample,
         "generated_at": now,
         "today": today,
-        "setup": _setup(state, has_tokens),
+        "setup": _setup(state, bool(rows), unreadable),
         "claude": {
             "installed": state.installed,
             "signed_in": state.signed_in,
@@ -149,7 +170,7 @@ def document(
         "limits": {
             "status": state.status,
             "read_at": read,
-            "stale_at": None if read is None else read + stale_after(interval),
+            "stale_at": _stale_at(read, now, interval),
             "next_try_at": state.next_try_at,
             "meters": [
                 {
@@ -165,6 +186,7 @@ def document(
                 for m in state.meters
             ],
         },
-        "usage_today": totals(today_rows, price_of) | {"models": by_model(today_rows, price_of)},
+        "usage_today": usage_today,
         "problems": [p.as_dict() for p in (*state.problems, *problems)],
+        "command_problems": [p.as_dict() for p in command_problems],
     }

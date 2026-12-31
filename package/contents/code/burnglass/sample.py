@@ -23,11 +23,12 @@ STATES = {
     "normal": "all limits well below full, more than a year of history",
     "first-run": "Claude Code is signed in, nothing has been read yet",
     "claude-missing": "Claude Code is not installed",
-    "signed-out": "Claude Code is not signed in, history exists",
+    "signed-out": "Claude Code is not signed in; an old reading and history exist",
     "stale": "the last reading is hours old and the last try failed",
     "near": "the 5-hour limit is nearly used",
     "reached": "the weekly limit is reached",
     "no-price": "one model has no known price",
+    "unreadable": "the saved history cannot be read, the limits can",
     "no-plan": "signed in, but without a plan that has limits",
 }
 
@@ -81,8 +82,8 @@ def _meters(now: int, session: float, week: float, scoped: float) -> tuple[Meter
     )
 
 
-def build(state: str, now: int) -> tuple[LimitState, list[DayUsage]]:
-    """What limits.load() and archive.daily() would return in this state."""
+def build(state: str, now: int) -> tuple[LimitState, list[DayUsage] | None, list[Problem]]:
+    """What limits.load() and archive.daily() would return in this state, and the problems."""
     if state not in STATES:
         raise ValueError(f"unknown sample state: {state}")
     rows = _history(local_day(now), 400, extra_model=state == "no-price")
@@ -93,27 +94,31 @@ def build(state: str, now: int) -> tuple[LimitState, list[DayUsage]]:
             _meters(now, session, week, scoped),
         )
 
+    def old(hours: int, **known) -> LimitState:
+        """The last good reading, some hours after it was made. Its 5-hour window is over."""
+        read = now - hours * HOUR
+        return LimitState(installed=True, status="failed", read_at=read,
+                          meters=_meters(read, 64, 38, 21), **known)
+
     if state == "first-run":
-        return LimitState(installed=True, signed_in=True, plan="max"), []
+        return LimitState(installed=True, signed_in=True, plan="max"), None, []
     if state == "claude-missing":
         problem = Problem("limits", "claude_missing", "Claude Code was not found.")
-        return LimitState(installed=False, status="failed", problems=(problem,)), []
+        return LimitState(installed=False, status="failed", problems=(problem,)), [], []
     if state == "signed-out":
         problem = Problem("limits", "signed_out", "Claude Code is not signed in.")
-        return LimitState(True, False, None, "failed", problems=(problem,)), rows
+        return old(26, signed_in=False, problems=(problem,)), rows, []
     if state == "no-plan":
-        return LimitState(True, True, None, "no_plan"), rows
+        return LimitState(True, True, None, "no_plan"), rows, []
     if state == "stale":
         problem = Problem("limits", "claude_timeout", "Claude Code did not answer in time.")
-        read = now - 3 * HOUR
-        # Read three hours ago, so the 5-hour window has started again since then.
-        meters = _meters(read, 64, 38, 21)
-        return (
-            LimitState(True, True, "max", "failed", read, now + 20 * MINUTE, meters, (problem,)),
-            rows,
-        )
+        known = {"signed_in": True, "plan": "max", "next_try_at": now + 20 * MINUTE}
+        return old(3, problems=(problem,), **known), rows, []
+    if state == "unreadable":
+        problem = Problem("archive", "archive_unreadable", "The saved history cannot be read.")
+        return limits(42, 27, 12), None, [problem]
     if state == "near":
-        return limits(91, 47, 33), rows
+        return limits(91, 47, 33), rows, []
     if state == "reached":
-        return limits(58, 100, 72), rows
-    return limits(42, 27, 12), rows
+        return limits(58, 100, 72), rows, []
+    return limits(42, 27, 12), rows, []

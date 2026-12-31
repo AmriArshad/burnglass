@@ -28,8 +28,8 @@ TestCase {
         compare(backend.reply.sample, "near");
         compare(backend.reply.limits.meters[0].percent, 91);
         compare(backend.now, backend.reply.generated_at);
-        compare(backend.failure, null);
-        compare(backend.history, null);
+        compare(backend.problems, []);
+        verify(!backend.historyLoaded);
         backend.loadHistory();
         tryVerify(() => backend.history !== null, 10000);
         verify(backend.history.days.length > 365);
@@ -39,6 +39,8 @@ TestCase {
         const backend = make("near");
         backend.sampleState = "reached";
         tryVerify(() => backend.reply && backend.reply.sample === "reached", 10000);
+        backend.finish("scan", 0, answer({sample: "near"}));  // asked before the change
+        compare(backend.reply.sample, "reached");
     }
 
     function test_quotes_words_for_the_shell() {
@@ -46,32 +48,138 @@ TestCase {
         compare(backend.quote("it's $HOME"), "'it'\\''s $HOME'");
     }
 
-    function test_failures() {
-        const backend = make("normal");
-        const before = backend.reply;
-        const text = change => JSON.stringify(Object.assign({}, before, change));
-
-        backend.finish("scan", 127, "");
-        compare(backend.failure.code, "python_missing");
-        backend.finish("scan", 0, "not json");
-        compare(backend.failure.code, "internal");
-        backend.finish("scan", 0, text({contract: 2}));
-        compare(backend.failure.code, "contract");
-        compare(backend.problems[0].code, "contract");
-        compare(backend.reply, before);  // the last good answer stays
-
-        backend.finish("scan", 0, text({generated_at: before.generated_at - 1, today: "old"}));
-        compare(backend.failure, null);
-        compare(backend.reply.today, before.today);  // an older answer does not win
+    // Notes what would run, and answers only when the test says so.
+    Component {
+        id: standIn
+        Backend {
+            property var log: []
+            function execute(command, words) {
+                log.push(words.slice(2).filter(w => !["--interval", "300"].includes(w)).join(" "));
+            }
+        }
     }
 
-    function test_problems_of_a_scan_outlive_the_next_command() {
-        const backend = make("normal");
-        const text = problems => JSON.stringify(Object.assign({}, backend.reply, {problems: problems}));
-        backend.finish("scan", 0, text([{source: "tokens", code: "log_unreadable", message: ""}]));
-        backend.finish("limits", 0, text([{source: "limits", code: "claude_timeout", message: ""}]));
-        compare(backend.problems.map(p => p.code), ["claude_timeout", "log_unreadable"]);
-        backend.finish("scan", 0, text([]));
-        compare(backend.problems.length, 0);
+    function makeStandIn() {
+        const backend = createTemporaryObject(standIn, test);
+        for (const command of backend.running) {
+            backend.finish(command, 0, answer());
+        }
+        compare(backend.running, []);
+        backend.log = [];
+        return backend;
+    }
+
+    function answer(change) {
+        return JSON.stringify(Object.assign({contract: 1, sample: null, generated_at: 1000,
+            limits: {meters: []}, problems: [], command_problems: []}, change));
+    }
+
+    function problem(source, code) {
+        return {source: source, code: code, message: ""};
+    }
+
+    function codes(backend) {
+        return backend.problems.map(p => p.code);
+    }
+
+    function test_failures() {
+        const backend = makeStandIn();
+        const before = backend.reply;
+        backend.finish("scan", 127, "");
+        compare(codes(backend), ["python_missing"]);
+        backend.finish("scan", 0, "not json");
+        compare(codes(backend), ["internal"]);
+        backend.finish("scan", 0, answer({contract: 2}));
+        compare(codes(backend), ["contract"]);
+        backend.finish("scan", 1, answer({problems: [problem("backend", "python_old")]}));
+        compare(codes(backend), ["python_old"]);
+        compare(backend.reply, before);  // the last good answer stays
+
+        backend.finish("limits", 0, answer());
+        compare(codes(backend), ["python_old"]);  // another command does not hide it
+        backend.finish("scan", 0, answer());
+        compare(codes(backend), []);
+    }
+
+    function test_a_failed_snapshot_is_forgotten() {
+        const backend = makeStandIn();
+        backend.finish("snapshot", 0, "");
+        compare(codes(backend), ["internal"]);
+        backend.finish("scan", 0, answer());
+        compare(codes(backend), []);
+    }
+
+    function test_the_clock_can_be_set_back() {
+        const backend = makeStandIn();
+        backend.finish("scan", 0, answer({generated_at: 1, today: "new"}));
+        compare(backend.reply.today, "new");
+
+        backend.runDue(100000);
+        backend.running = [];
+        backend.log = [];
+        backend.runDue(90000);
+        compare(backend.log, ["scan", "limits"]);
+    }
+
+    function test_what_is_due() {
+        const backend = makeStandIn();
+        const at = seconds => {
+            backend.log = [];
+            backend.runDue(seconds);
+            backend.running = [];
+            return backend.log.join();
+        };
+        at(100000);
+        compare(at(100020), "");
+        compare(at(100119), "");
+        compare(at(100120), "scan");
+        compare(at(100239), "");
+        compare(at(100300), "scan,limits");
+    }
+
+    function test_options() {
+        const backend = makeStandIn();
+        backend.opened();
+        compare(backend.log, ["scan", "limits --opened", "history"]);
+        backend.running = [];
+        backend.log = [];
+        backend.checkLimitsNow();
+        backend.importT3("/some/file");
+        compare(backend.log, ["limits --force", "import-t3 --path /some/file"]);
+    }
+
+    function test_a_check_waits_for_the_running_one() {
+        const backend = makeStandIn();
+        backend.run("limits");
+        backend.checkLimitsNow();
+        compare(backend.log, ["limits"]);
+        backend.finish("limits", 0, answer());
+        compare(backend.log, ["limits", "limits --force"]);
+        backend.finish("limits", 0, answer());
+        compare(backend.log.length, 2);  // once
+    }
+
+    function test_history_runs_again_after_a_scan() {
+        const backend = makeStandIn();
+        backend.opened();
+        backend.finish("scan", 0, answer());
+        compare(backend.log.filter(x => x === "history").length, 1);
+        backend.finish("history", 0, answer({history: null}));
+        compare(backend.log.filter(x => x === "history").length, 2);
+        verify(backend.historyLoaded);
+        backend.finish("history", 0, answer({history: {days: []}}));
+        compare(backend.log.filter(x => x === "history").length, 2);
+        compare(backend.history.days.length, 0);
+    }
+
+    function test_problems() {
+        const backend = makeStandIn();
+        backend.finish("snapshot", 0, answer({problems: [problem("archive", "archive_unreadable")]}));
+        backend.finish("scan", 0, answer({command_problems: [problem("tokens", "log_unreadable")]}));
+        compare(codes(backend), ["log_unreadable"]);  // the archive works again
+        backend.finish("limits", 0, answer({problems: [problem("limits", "claude_timeout")]}));
+        compare(codes(backend), ["claude_timeout", "log_unreadable"]);
+        backend.finish("scan", 0, answer());
+        compare(codes(backend), []);
     }
 }

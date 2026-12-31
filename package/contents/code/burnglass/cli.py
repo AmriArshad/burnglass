@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import json
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
+from typing import Any
 
 from . import archive, cost, limits, sample, t3import, tokens
-from .contract import CONTRACT_VERSION, BurnglassError, Problem
-from .days import local_day
+from .contract import CONTRACT_VERSION, BurnglassError, LimitState, Problem
+from .days import local_day, plausible
 from .document import document, history
 from .store import claude_dir
 
@@ -31,11 +33,26 @@ def _parser() -> argparse.ArgumentParser:
                         help="wanted time between limit readings")
     parser.add_argument("--opened", action="store_true",
                         help="limits: the drop-down was just opened")
+    parser.add_argument("--force", action="store_true",
+                        help="limits: read now, also during back-off")
     parser.add_argument("--path", type=Path, help="import-t3: the file to import")
     parser.add_argument("--sample", choices=sample.STATES, metavar="STATE",
                         help="made-up data, reads and writes nothing: " + ", ".join(sample.STATES))
     parser.add_argument("--now", type=int, metavar="UNIX_SECONDS", help="only with --sample")
     return parser
+
+
+def _attempt(source: str, problems: list[Problem], work: Callable[[], Any], otherwise: Any) -> Any:
+    """Runs one part. When it fails, notes why and goes on, so that the other parts still show."""
+    try:
+        return work()
+    except BurnglassError as error:
+        problems.append(error.problem)
+    except Exception as error:
+        # Only the type: the text of an error can hold a path or a piece of a log.
+        message = f"Burnglass had an error ({type(error).__name__})."
+        problems.append(Problem(source, "internal", message))
+    return otherwise
 
 
 def _scan() -> list[Problem]:
@@ -46,46 +63,43 @@ def _scan() -> list[Problem]:
 
 def run(args: argparse.Namespace) -> dict:
     now = int(time.time())
-    problems: list[Problem] = []
+    problems: list[Problem] = []  # about what is saved
+    command_problems: list[Problem] = []  # about the work that this command did
     imported = None
 
     if args.sample:
         now = sample.NOW if args.now is None else args.now
-        state, rows = sample.build(args.sample, now)
+        state, rows, problems = sample.build(args.sample, now)
         price_of, prices = sample.price_of, sample.PRICE_TABLE
     else:
-        # A failure in one part must not hide what the other parts know.
-        if args.command in ("scan", "import-t3"):
-            try:
-                if args.command == "scan":
-                    problems += _scan()
-                else:
-                    imported = t3import.import_history(args.path)
-            except BurnglassError as error:
-                problems.append(error.problem)
+        if args.command == "scan":
+            command_problems += _attempt("tokens", command_problems, _scan, [])
+        if args.command == "import-t3":
+            imported = _attempt("import", command_problems,
+                                partial(t3import.import_history, args.path), None)
+        read_limits = partial(limits.load, now)
         if args.command == "limits":
-            state = limits.refresh(now, args.interval, args.opened)
-        else:
-            state = limits.load(now)
-        try:
-            rows = archive.daily()
-        except BurnglassError as error:
-            problems.append(error.problem)
-            rows = []
-        price_of, prices = cost.cost_of, cost.price_table()
+            read_limits = partial(limits.refresh, now, args.interval, args.opened, args.force)
+        state = _attempt("limits", problems, read_limits, LimitState(status="failed"))
+        rows = _attempt("archive", problems, archive.daily, None)
+        price_of, prices = cost.cost_of, _attempt("cost", problems, cost.price_table, None)
         now = int(time.time())  # a slow command must not print an old time
 
     today = local_day(now)
+    if rows is not None:
+        # One reply from a wrong clock would stretch the graph over fifty years.
+        rows = [row for row in rows if plausible(row.day, today)]
     result = document(
         command=args.command,
         now=now,
         today=today,
         interval=args.interval,
         state=state,
-        today_rows=[row for row in rows if row.day == today],
-        has_tokens=bool(rows),
+        rows=rows,
         price_of=price_of,
         problems=problems,
+        command_problems=command_problems,
+        unreadable=any(p.source in ("limits", "archive") for p in problems),
         sample=args.sample,
     )
     if args.command == "history":
@@ -103,7 +117,6 @@ def main(argv: Sequence[str]) -> int:
     try:
         result, code = run(args), 0
     except Exception as error:  # the widget needs JSON, also when we have a bug
-        # Only the type: the text of an error can hold a path or a piece of a log.
         problem = Problem("backend", "internal", f"Burnglass had an error ({type(error).__name__}).")
         result = {
             "contract": CONTRACT_VERSION,

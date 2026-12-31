@@ -22,6 +22,9 @@ def add_import(source: str, file_id: str, usage: list[DayUsage]) -> int:
     return 0
 
 
-def daily() -> list[DayUsage]:
-    """Everything kept, one row per day and model, oldest day first. Quick."""
-    return []
+def daily() -> list[DayUsage] | None:
+    """Everything kept, one row per day and model, oldest day first. Quick.
+
+    None: no scan or import was ever saved, so nothing is known. []: saved, and it was empty.
+    """
+    return None

@@ -23,16 +23,17 @@ python3 package/contents/code/main.py history --sample normal | python3 -m json.
 | Option | Meaning |
 | - | - |
 | `--interval SECONDS` | Wanted time between limit readings, default 300. Also decides when a reading is stale. |
-| `--opened` | For `limits`: the user just opened the drop-down, so a reading may come sooner. |
+| `--opened` | For `limits`: the user just opened the drop-down, so a reading may come sooner. Back-off still wins. |
+| `--force` | For `limits`: read now, also during back-off. Only right after a sign-in, or when the user presses a button for it. |
 | `--path FILE` | For `import-t3`: the file. Without it, look in the usual place. |
 | `--sample STATE` | Made-up data. Reads and writes nothing. |
 | `--now SECONDS` | Only with `--sample`. The default is a fixed moment, so that screenshots are repeatable. |
 
-**Exit codes.** `0`: a full document, also when it lists problems. `1`: a bug in Burnglass; the document has only `contract`, `command`, `generated_at` and `problems`. `2`: a wrong command line, no document. Every command must end by itself: anything that can hang needs its own time limit.
+**Exit codes.** `0`: a full document, also when a part failed and the document lists the problem. `1`: no part could answer, because of a bug in Burnglass (`internal`) or a Python older than 3.11 (`python_old`); only `contract` and `problems` are sure to be there. `2`: a wrong command line, no document. Every command must end by itself: anything that can hang needs its own time limit.
 
 ## The document
 
-Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", and is never the same as zero.
+Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", and is never the same as zero: show a dash or say so, never `0`.
 
 ```jsonc
 {
@@ -44,7 +45,7 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
   "setup": "ready",            // see below
   "claude": { "installed": true, "signed_in": true, "plan": "max" },  // each may be null
   "limits": {
-    "status": "ok",            // none, ok, failed, no_plan
+    "status": "ok",            // none, ok, failed, no_plan; see below
     "read_at": 1799927880,     // when these meters were read, not when we last tried
     "stale_at": 1799928780,    // from this moment on the reading is stale
     "next_try_at": 1799928180,
@@ -59,8 +60,10 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
       "active": true           // the meter that Claude Code would show if it could show one
     } ]
   },
+  // null when not known: nothing was ever scanned, or the archive cannot be read
   "usage_today": { /* Totals */ "models": [ /* ModelTotals */ ] },
-  "problems": [ { "source": "limits", "code": "claude_timeout", "message": "..." } ]
+  "problems": [ { "source": "limits", "code": "claude_timeout", "message": "..." } ],
+  "command_problems": []       // the same shape; see "Problems"
 }
 ```
 
@@ -86,7 +89,7 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
 
 **ModelTotals** is Totals plus `"model": "claude-opus-4-1-20250805"` and `"name": "Opus 4.1"`, the most tokens first. A model without a price has `usd: null`.
 
-**`history`**, only from the `history` command:
+**`history`**, only from the `history` command. It is `null` in the same cases as `usage_today`. A history that was read and is empty has `first_day: null` and no `days`.
 
 ```jsonc
 "history": {
@@ -110,10 +113,23 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
 | - | - |
 | `claude_missing` | Claude Code is not installed. |
 | `signed_out` | Claude Code is not signed in. |
-| `first_run` | Nothing is known to be wrong, but there is no reading and no history yet. |
-| `ready` | There is a reading or some history. |
+| `first_run` | There is no reading and no history yet, and everything that was saved could be read. |
+| `ready` | Anything else. Usually there is a reading or some history. When saved files cannot be read, `problems` says so. |
 
 The first that is true wins. History and an old reading can exist in every state except `first_run`, so show them when they are there.
+
+### `limits.status`
+
+It says how the last try to read the limits ended.
+
+| Value | When | `meters` and `read_at` |
+| - | - | - |
+| `none` | No try has ended yet. | empty, `null` |
+| `ok` | Claude Code gave its limits. An empty list is possible: the server reported no meters. | from this try |
+| `no_plan` | Claude Code answered and is signed in, but the sign-in check names no Claude plan and the answer has no limits. API keys and `setup-token` logins are like this. It is an answer, not a problem: `problems` stays empty. | empty, `null` |
+| `failed` | Any other end. `problems` says why: not installed, signed out, no answer, or `no_report` when there is a plan but the answer has no limits that can be used. | **the last good ones stay** |
+
+After a failure or a sign-out the last good meters stay, with their own `read_at`. The screen shows them with their age, and `stale_at` and `resets_at` work as always. When `limits.json` itself cannot be read, `status` is `failed` without meters.
 
 ### Every state in the plan
 
@@ -128,8 +144,9 @@ The first that is true wins. History and an old reading can exist in every state
 | Reached | a meter with `level: reached` | `reached` |
 | Model without a price | that model has `cost.usd: null`, the total has `partial: true` | `no-price` |
 | Signed in, no plan limits | `limits.status: no_plan` | `no-plan` |
+| Saved history cannot be read | `usage_today: null` and a problem from `archive` | `unreadable` |
 
-**Age and old readings.** Work out ages on the screen from `read_at` and `backend.now`, because they grow while no command runs. A reading is stale two intervals and five minutes after it was read. When `resets_at` has passed, the window has started again: the old percent is about the past, so do not show it as the current one (`Format.hasReset`).
+**Age and old readings.** Work out ages on the screen from `read_at` and `backend.now`, because they grow while no command runs. A reading is stale two intervals and five minutes after it was read. When `resets_at` has passed, the window has started again: the old percent is about the past, so do not show it as the current one (`Format.hasReset`). A `read_at` in the future means that the clock was set back: `stale_at` is then now, and `Format.age` says that the time is not known.
 
 ### Problems
 
@@ -137,14 +154,20 @@ The first that is true wins. History and an old reading can exist in every state
 
 | Source | Codes |
 | - | - |
-| `limits` | `claude_missing`, `signed_out`, `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer), `rate_limited` |
-| `tokens` | `log_unreadable` |
+| `limits` | `limits_unreadable` (our own saved file), `claude_missing`, `signed_out`, `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer), `rate_limited` |
+| `tokens` | `log_unreadable`, `bad_date` (some replies have an impossible date and are not counted) |
 | `archive` | `archive_unreadable`, `archive_newer` (written by a newer Burnglass) |
 | `import` | `import_not_found`, `import_unreadable`, `import_unsupported` |
-| `backend` | `internal`; from QML itself: `python_missing`, `contract` |
+| `backend` | `python_old`; from QML itself: `python_missing`, `contract` |
+| any | `internal`: a bug in that part |
 | any | `not_built`, until its feature is done |
 
-Problems from `limits` are saved, so every later command repeats them until a reading works. The others come once, from the command that hit them; `Backend.qml` keeps them until that command runs again.
+There are two lists, because they end in different ways:
+
+- `problems` is about what is saved: the limits, the archive, the prices. Every command prints all of it, so a new reply replaces the old list.
+- `command_problems` is about the work of this one command: reading the logs, or an import. It stays on the screen until the same command runs again.
+
+`backend.problems` joins them, and adds what stopped a command from answering at all.
 
 ## Local days
 
@@ -154,6 +177,7 @@ Problems from `limits` are saved, so every later command repeats them until a re
 - That day is then fixed. Travelling to another time zone does not move old replies.
 - A reply on several log lines gets the day of the first line that was read.
 - `today` changes at local midnight. The next command brings the new day; the widget runs one at least every two minutes.
+- **Impossible days.** A reply before 2023 or later than tomorrow comes from a wrong clock (`days.plausible`). `tokens.py` and `t3import.py` leave such replies out and report `bad_date`. `cli.py` also leaves such rows out of every document, so that one of them can never stretch the graph over fifty years.
 
 ## Python modules
 
@@ -163,16 +187,19 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | - | - | - |
 | `contract.py`, `days.py`, `store.py`, `document.py`, `cli.py`, `sample.py` | feature 1 | shared; keep changes small |
 | `tokens.py` | feature 2 | `scan(claude_dir, marks) -> ScanResult` |
-| `limits.py` | feature 3 | `load(now) -> LimitState`, `refresh(now, interval, opened) -> LimitState` |
+| `limits.py` | feature 3 | `load(now) -> LimitState`, `refresh(now, interval, opened, force) -> LimitState` |
 | `cost.py` | feature 5 | `cost_of(model, tokens, day) -> Cost or None`, `price_table() -> dict or None` |
-| `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage]` |
+| `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage] or None` |
 | `t3import.py` | feature 10 | `import_history(path) -> dict` |
 
-- **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` does not raise: it saves the problem in the `LimitState` with the last good meters.
+- **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. `cli.py` guards each call, also against bugs, which it reports as `internal`. One exception: `cost_of` is called for every row and must never raise. It must return `None` instead. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` should not raise for a failed reading: it saves the problem in the `LimitState` with the last good meters.
 - **tokens.** `scan` returns every new or changed reply once. `Reply.key` must be the same in every file that repeats the reply: a short hash of `message.id` and `requestId`. `marks` is plain JSON that only `tokens.py` understands, and `{}` means "read everything".
 - **archive.** `add` saves replies and marks together or not at all, so a crash can neither lose nor repeat a reply. A key that is already there keeps its day and gets the highest value of each token field (`Tokens.highest`). It must be safe to run while another command runs, because `scan` and `history` can overlap.
+  `daily` returns `None` until a scan or an import was saved, and `[]` when one was saved and found nothing.
 - **Imports.** `add_import` runs once per `file_id`. For each day and model it keeps the higher total of our own logs and the import, and never adds them.
 - **limits.** `installed`, `signed_in` and `plan` go in; the account's email address never does. The server's `severity` words are `normal`, `warning` and `critical` today, and may change. `kind` values that are new must pass through.
+- **Two widgets.** Each panel can have its own widget, and all of them run the same commands. `limits.py` must hold `store.locked("limits")` while it checks whether a reading is due, runs `claude` and writes `limits.json`. The second one then finds a fresh reading and does not run `claude` again. `load` needs no lock, because files are replaced in one step.
+- **After a sign-in.** `force` skips the interval and the back-off, and checks the sign-in state too. It does not skip the lock.
 - **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` by `limits.py`, the archive by `archive.py`. Use `store.write_json` for JSON.
 
 ## QML
@@ -189,9 +216,12 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 Each view gets `required property Backend backend` and reads:
 
 - `backend.reply`: the newest document, `null` until the first one
-- `backend.history`: the `history` part, `null` until it has loaded
+- `backend.history`: the `history` part. `null` until it has loaded, and also when it is not known; `backend.historyLoaded` tells the two apart
 - `backend.problems`, `backend.running` (names of the running commands), `backend.importResult`
 - `backend.now`: use this for every age. Sample data has its own fixed time.
-- `backend.readLimits()`, `backend.loadHistory()`, `backend.importT3(path)`
+- `backend.loadHistory()`, `backend.importT3(path)`
+- `backend.checkLimitsNow()`: `limits --force`, for right after a sign-in and for a "try again" button. When a reading is running, this one follows it.
+
+**Text from outside.** Model names, scope names and labels come from Claude Code's files and server. Every `Text` or label that shows them must set `textFormat: Text.PlainText`, or QML may treat them as markup.
 
 `shared/Format.js` turns numbers and times into words. `shared/Mocha.qml` has the drop-down's colours, their meaning and the spacing; the panel must use `Kirigami.Theme` instead. The hidden setting `sampleState` turns on sample data.

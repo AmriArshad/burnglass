@@ -77,7 +77,7 @@ class Meter:
 class Problem:
     """Something that went wrong, safe to show and to log: no paths, names or text from logs."""
 
-    source: str  # limits, tokens, archive, import or backend
+    source: str  # limits, tokens, archive, cost, import or backend
     code: str  # listed in docs/data.md
     message: str
 
@@ -100,7 +100,7 @@ class LimitState:
     installed: bool | None = None  # None: not checked yet
     signed_in: bool | None = None
     plan: str | None = None
-    status: str = "none"  # none, ok, failed or no_plan
+    status: str = "none"  # none, ok, failed or no_plan; docs/data.md says when
     read_at: int | None = None  # when the meters were read, not when we last tried
     next_try_at: int | None = None
     meters: tuple[Meter, ...] = ()

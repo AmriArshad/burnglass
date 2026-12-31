@@ -6,5 +6,5 @@ SectionStub {
     readonly property var history: backend.history
 
     title: i18n("Totals")
-    detail: history ? i18n("%1 in the last 30 days", Format.tokens(history.periods["30d"].tokens.total)) : i18n("Loading")
+    detail: history ? i18n("%1 in the last 30 days", Format.tokens(history.periods["30d"].tokens.total)) : backend.historyLoaded ? i18n("Not known") : i18n("Loading")
 }

@@ -11,6 +11,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         text: parent.title
+        textFormat: Text.PlainText
         color: Mocha.text
         font.pixelSize: Mocha.textSize
         font.bold: true
@@ -18,6 +19,7 @@ ColumnLayout {
     Text {
         Layout.fillWidth: true
         text: parent.detail
+        textFormat: Text.PlainText
         color: Mocha.subtext0
         font.pixelSize: Mocha.smallSize
         wrapMode: Text.WordWrap

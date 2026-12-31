@@ -79,6 +79,7 @@ Rectangle {
                     required property var modelData
                     Layout.fillWidth: true
                     text: modelData.message
+                    textFormat: Text.PlainText
                     color: Mocha.yellow
                     font.pixelSize: Mocha.smallSize
                     wrapMode: Text.WordWrap
@@ -93,7 +94,8 @@ Rectangle {
             }
             LimitsSection {
                 Layout.fillWidth: true
-                visible: popup.setup === "ready"
+                // The last good reading stays, with its age, also after a sign-out.
+                visible: popup.setup === "ready" || popup.reply !== null && popup.reply.limits.meters.length > 0
                 backend: popup.backend
             }
             Separator {}

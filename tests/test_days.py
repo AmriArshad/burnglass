@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timezone
 
 from tests.support import backend  # noqa: F401
-from burnglass.days import add_days, day_range, local_day
+from burnglass.days import add_days, day_range, local_day, plausible
 
 
 class DaysTest(unittest.TestCase):
@@ -27,6 +27,12 @@ class DaysTest(unittest.TestCase):
         self.assertEqual(day(2026, 3, 29, 21, 59, 59), "2026-03-29")
         self.assertEqual(day(2026, 3, 29, 22, 0), "2026-03-30")  # a day of 23 hours
         self.assertEqual(day(2026, 10, 25, 22, 59, 59), "2026-10-25")  # a day of 25 hours
+
+    def test_plausible(self):
+        def ok(day):
+            return plausible(day, "2027-01-14")
+        self.assertEqual([ok("1970-01-01"), ok("2022-12-31"), ok("2023-01-01")], [False, False, True])
+        self.assertEqual([ok("2027-01-15"), ok("2027-01-16")], [True, False])
 
     def test_ranges(self):
         self.assertEqual(add_days("2028-02-28", 1), "2028-02-29")

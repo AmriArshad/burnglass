@@ -20,14 +20,18 @@ function exact(count, locale) {
     return Number(count).toLocaleString(locale || Qt.locale(), "f", 0);
 }
 
-// A cost object from the contract. Partial totals say that they are a lower bound.
+// A cost object from the contract. A partial cost is a lower bound, so it is rounded down.
 function cost(value) {
     if (value.usd === null) {
         return "no price";
     }
+    if (value.partial) {
+        const cents = Math.floor(value.usd * 100 + 1e-6) / 100;
+        return "≥$" + (cents >= 1000 ? exact(Math.floor(cents), Qt.locale("en_US")) : cents.toFixed(2));
+    }
     const amount = value.usd >= 1000 ? exact(value.usd, Qt.locale("en_US"))
         : value.usd > 0 && value.usd < 0.01 ? "0.01" : value.usd.toFixed(2);
-    return (value.usd > 0 && value.usd < 0.01 ? "<$" : value.partial ? "≥$" : "$") + amount;
+    return (value.usd > 0 && value.usd < 0.01 ? "<$" : "$") + amount;
 }
 
 // Never rounds up to 100%: a limit that is not reached must not look reached.
@@ -51,6 +55,9 @@ function duration(seconds) {
 function age(readAt, now) {
     if (readAt === null) {
         return "not read yet";
+    }
+    if (readAt - now > 60) {
+        return "read at an unknown time";  // the clock was set back
     }
     return now - readAt < 60 ? "read just now" : "read " + duration(now - readAt) + " ago";
 }

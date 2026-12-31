@@ -73,6 +73,9 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual((got["first_day"], got["days"]), (None, []))
         self.assertEqual(got["periods"]["all"]["tokens"]["total"], 0)
 
+    def test_not_known_is_null(self):
+        self.assertIsNone(doc.history(None, TODAY, price_of, None))
+
     def test_rows_after_today_stay_visible(self):
         got = doc.history([row("2027-01-16")], TODAY, price_of, None)
         self.assertEqual(got["periods"]["30d"]["tokens"]["total"], 100)
@@ -109,20 +112,36 @@ class LimitsTest(unittest.TestCase):
 
 
 class DocumentTest(unittest.TestCase):
-    def build(self, state, has_tokens=False):
+    def build(self, state, rows=(), **more):
         return doc.document(command="snapshot", now=1000, today=TODAY, interval=300, state=state,
-                            today_rows=[], has_tokens=has_tokens, price_of=price_of)
+                            rows=rows, price_of=price_of, **more)
 
     def test_setup(self):
-        for state, has_tokens, setup in (
-            (LimitState(), False, "first_run"),
-            (LimitState(), True, "ready"),
-            (LimitState(read_at=5), False, "ready"),
-            (LimitState(installed=False), True, "claude_missing"),
-            (LimitState(installed=True, signed_in=False, read_at=5), True, "signed_out"),
+        some = [row(TODAY)]
+        for state, rows, setup in (
+            (LimitState(), None, "first_run"),
+            (LimitState(), [], "first_run"),
+            (LimitState(), some, "ready"),
+            (LimitState(read_at=5), None, "ready"),
+            (LimitState(installed=False), some, "claude_missing"),
+            (LimitState(installed=True, signed_in=False, read_at=5), some, "signed_out"),
         ):
-            self.assertEqual(self.build(state, has_tokens)["setup"], setup)
+            self.assertEqual(self.build(state, rows)["setup"], setup)
+        self.assertEqual(self.build(LimitState(), None, unreadable=True)["setup"], "ready")
+
+    def test_usage_today(self):
+        self.assertIsNone(self.build(LimitState(), None)["usage_today"])
+        self.assertEqual(self.build(LimitState(), [])["usage_today"]["tokens"]["total"], 0)
+        got = self.build(LimitState(), [row("2027-01-13", output=70), row(TODAY)])["usage_today"]
+        self.assertEqual((got["tokens"]["total"], len(got["models"])), (100, 1))
+
+    def test_limit_state_passes_through(self):
+        got = self.build(LimitState(plan="max", status="failed", read_at=900, next_try_at=1300))
+        self.assertEqual(got["limits"]["next_try_at"], 1300)
+        self.assertEqual((got["limits"]["status"], got["claude"]["plan"]), ("failed", "max"))
 
     def test_stale_at(self):
         self.assertEqual(self.build(LimitState(read_at=100))["limits"]["stale_at"], 1000)
         self.assertIsNone(self.build(LimitState())["limits"]["stale_at"])
+        # Read in the future: the clock was set back, so the age is not known.
+        self.assertEqual(self.build(LimitState(read_at=9000))["limits"]["stale_at"], 1000)
