@@ -75,6 +75,12 @@ Local logs cover this computer only. Claude in the browser, on a phone, on anoth
 
 The cost is what the same tokens would cost on the API at list price. It is not a bill. Ship a small price table with its date and [source](https://platform.claude.com/docs/en/about-claude/pricing), including cache prices. A model without a price shows its tokens and "no price", and the total says that it is partial.
 
+Checked on 31 December 2026 against that page and Anthropic's release notes:
+
+- Cache reads do not cost the same share of the input price on every model: 0.1, 0.05 or 0.025 times. Cache writes are 1.25 times (5 minutes) and 2 times (1 hour) on every model.
+- Haiku 5.5 costs five times as much for a prompt of more than 100,000 tokens. So the archive keeps long and short prompts apart ("Prompt bands" in [data.md](data.md)).
+- [prices.md](prices.md) lists everything that the estimate leaves out.
+
 ### Existing widgets
 
 [Limit Rings](https://github.com/Flexomatic81/limit-rings) (MIT) and [claude-usage-kdewidget](https://github.com/Davidaprilio/claude-usage-kdewidget) (GPL) are reported to read the login token and call an undocumented endpoint. Burnglass does not. [plasma-prayer-times](https://github.com/AmriArshad/plasma-prayer-times) is the owner's own Plasma 6 widget: a Python script that prints JSON, with a QML front end. The same shape suits Burnglass.

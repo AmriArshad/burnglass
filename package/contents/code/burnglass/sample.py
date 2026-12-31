@@ -33,7 +33,7 @@ STATES = {
 }
 
 
-def price_of(model: str, tokens: Tokens, day: str) -> Cost | None:
+def price_of(model: str, tokens: Tokens, day: str, band: int) -> Cost | None:
     """An invented price with the usual shape: cheap cache reads, dearer cache writes."""
     base = _PRICES.get(model)
     if base is None:

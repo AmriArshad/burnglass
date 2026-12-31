@@ -199,7 +199,7 @@ class WiringTest(unittest.TestCase):
             return DayUsage(add_days(self.today, -back), "m", Tokens(output=tokens), 1)
         self.patch(archive, "daily", return_value=[
             DayUsage("1970-01-01", "m", Tokens(output=1000), 1), day(1, 20), day(0, 3), day(-9, 500)])
-        self.patch(cost, "cost_of", side_effect=lambda model, t, when: Cost(t.output * 2.0, 0))
+        self.patch(cost, "cost_of", side_effect=lambda model, t, when, band: Cost(t.output * 2.0, 0))
         self.patch(cost, "price_table", return_value={"date": "2027-01-01", "source": "x"})
         doc = run("history")[1]
         self.assertEqual(doc["usage_today"]["cost"]["usd"], 6)
