@@ -43,7 +43,10 @@ Item {
     // For the drop-down, each time it opens.
     function opened() {
         run("scan");
-        run("limits", ["--opened"]);
+        // After a crash the script has no back-off of its own, so do not ask on every click.
+        if (!limitsCrashed() || due("limits", 60)) {
+            run("limits", ["--opened"]);
+        }
         loadHistory();
     }
 
@@ -174,13 +177,19 @@ Item {
         return all.filter((p, i) => all.findIndex(q => q.source === p.source && q.code === p.code) === i);
     }
 
+    function due(command, seconds) {
+        const passed = clock - lastRun[command];
+        // Never ran, long enough ago, or the clock was set back.
+        return !(command in lastRun) || passed >= seconds || passed < 0;
+    }
+
+    // The last run ended without saving a new next_try_at.
+    function limitsCrashed() {
+        return "limits" in failures || (commandProblems.limits || []).length > 0;
+    }
+
     function runDue(now) {
         clock = now;
-        const due = (command, seconds) => {
-            const passed = now - lastRun[command];
-            // Never ran, long enough ago, or the clock was set back.
-            return !(command in lastRun) || passed >= seconds || passed < 0;
-        };
         if (due("scan", scanSeconds)) {
             run("scan");
         }
@@ -188,7 +197,8 @@ Item {
         // is too far ahead comes from a clock that was wrong.
         const next = reply && !reply.sample ? reply.limits.next_try_at : null;
         const known = next && next - now <= Math.max(maxWaitSeconds, intervalSeconds);
-        if (known ? now >= next && due("limits", 60) : due("limits", intervalSeconds)) {
+        const pause = limitsCrashed() ? intervalSeconds : 60;
+        if (known ? now >= next && due("limits", pause) : due("limits", intervalSeconds)) {
             run("limits");
         }
     }

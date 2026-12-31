@@ -158,6 +158,39 @@ TestCase {
         verify(at(103000));  // a day ahead: from a wrong clock, so the interval counts
     }
 
+    function test_a_crashing_reader_is_not_asked_every_minute_data() {
+        const limits = {meters: [], next_try_at: 100000};  // stays in the past
+        const crash = [problem("limits", "internal")];
+        return [
+            {tag: "in limits.py", code: 0, text: answer({limits: limits, command_problems: crash})},
+            {tag: "the script", code: 1, text: answer({problems: crash})}
+        ];
+    }
+
+    function test_a_crashing_reader_is_not_asked_every_minute(data) {
+        const backend = makeStandIn();
+        backend.finish("snapshot", 0, answer({limits: {meters: [], next_try_at: 100000}}));
+        const asked = action => {
+            backend.running = [];
+            backend.log = [];
+            action();
+            return backend.log.filter(x => x.startsWith("limits")).join();
+        };
+        compare(asked(() => backend.runDue(100000)), "limits");
+        backend.finish("limits", data.code, data.text);
+        compare(asked(() => backend.opened()), "");
+        compare(asked(() => backend.checkLimitsNow()), "limits --force");
+        backend.finish("limits", data.code, data.text);
+        compare(asked(() => backend.runDue(100060)), "");
+        compare(asked(() => backend.runDue(100299)), "");
+        compare(asked(() => backend.opened()), "limits --opened");  // over a minute later
+        backend.finish("limits", data.code, data.text);
+        compare(asked(() => backend.runDue(100598)), "");
+        compare(asked(() => backend.runDue(100599)), "limits");
+        backend.finish("limits", 0, answer());
+        compare(asked(() => backend.opened()), "limits --opened");  // works again
+    }
+
     function test_a_new_interval_asks_again() {
         const backend = makeStandIn();
         backend.intervalSeconds = 600;
