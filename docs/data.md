@@ -175,9 +175,21 @@ There are two lists, because they end in different ways:
 
 - A reply belongs to the day on the computer's own clock at the reply's `timestamp`, in the time zone that the computer has when Burnglass first reads the reply. Days of 23 and 25 hours need nothing special.
 - That day is then fixed. Travelling to another time zone does not move old replies.
-- A reply on several log lines gets the day of the first line that was read.
+- A reply on several log lines gets the day of the earliest line in the scan that first finds it.
 - `today` changes at local midnight. The next command brings the new day; the widget runs one at least every two minutes.
 - **Impossible days.** A reply before 2023 or later than tomorrow comes from a wrong clock (`days.plausible`). `tokens.py` and `t3import.py` leave such replies out and report `bad_date`. `cli.py` also leaves such rows out of every document, so that one of them can never stretch the graph over fifty years.
+
+## How replies are counted
+
+The rules of `tokens.py`:
+
+- **Files.** Every `*.jsonl` below `projects/` in Claude Code's folder: sessions, forks and subagents at any depth, also behind links. `CLAUDE_CONFIG_DIR` names that folder. It is always one folder: Claude Code takes a comma or a colon as part of the name.
+- **One reply, many lines.** Lines with the same message, request and model are one reply, with the highest value of each token field. `scan` gives a reply again whenever it reads another line of it, with what the new lines say. The archive must keep the highest of both.
+- **Cache writes.** The split into 5 minutes and 1 hour comes from `cache_creation`. What only the total `cache_creation_input_tokens` has, as in old logs, counts as 5 minutes, because that is the API's default. The number of tokens is right in any case; the cost estimate would be too low if they were 1-hour writes.
+- **Work outside `usage`.** The API leaves some tokens out of `usage` and lists them only in `usage.iterations`. An advisor's tokens count as a reply of the advisor's model. A compaction inside a request counts with its reply. When a model stops halfway and another one takes over, the first one's tokens count under its own name if it wrote output. Without output they are left out, because the log does not say whether that try was charged.
+- **Not counted.** The model `<synthetic>`, lines without a model or tokens, broken lines, and lines above 32 MB, which no reply can reach. A subagent's total in the main session's log is a repeat of the subagent's own log.
+- **Marks.** For each file, under a hash of its path: how far it was read, its size and time, and a hash of the last 1,024 bytes before that point. When those bytes changed, the file is read again from the start. A last line without a line break is counted if it is complete, and read again next time.
+- **Problems.** `log_unreadable` when a file or folder cannot be read; its mark stays, so nothing is lost when it can be read again. `bad_date` for as long as such a file exists.
 
 ## Python modules
 
@@ -193,7 +205,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `t3import.py` | feature 10 | `import_history(path) -> dict` |
 
 - **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. `cli.py` guards each call, also against bugs, which it reports as `internal`. When `limits.refresh` fails in this way, the problem is a command problem, and the document shows what `limits.load` returns. One exception: `cost_of` is called for every row and must never raise. It must return `None` instead. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` should not raise for a failed reading: it saves the problem in the `LimitState` with the last good meters.
-- **tokens.** `scan` returns every new or changed reply once. `Reply.key` must be the same in every file that repeats the reply: a short hash of `message.id` and `requestId`. `marks` is plain JSON that only `tokens.py` understands, and `{}` means "read everything".
+- **tokens.** `scan` returns every new or changed reply once. `Reply.key` is the same in every file that repeats the reply: a short hash of `message.id`, `requestId`, the model and what the model did. `marks` is plain JSON that only `tokens.py` understands, and `{}` means "read everything". See "How replies are counted".
 - **archive.** `add` saves replies and marks together or not at all, so a crash can neither lose nor repeat a reply. A key that is already there keeps its day and gets the highest value of each token field (`Tokens.highest`). It must be safe to run while another command runs, because `scan` and `history` can overlap.
   `daily` returns `None` until a scan or an import was saved, and `[]` when one was saved and found nothing.
 - **Imports.** `add_import` runs once per `file_id`. For each day and model it keeps the higher total of our own logs and the import, and never adds them.
