@@ -177,7 +177,7 @@ There are two lists, because they end in different ways:
 - That day is then fixed. Travelling to another time zone does not move old replies.
 - A reply on several log lines gets the day of the earliest line in the scan that first finds it.
 - `today` changes at local midnight. The next command brings the new day; the widget runs one at least every two minutes.
-- **Impossible days.** A reply before 2023 or later than tomorrow comes from a wrong clock (`days.plausible`). `tokens.py` and `t3import.py` leave such replies out and report `bad_date`. `cli.py` also leaves such rows out of every document, so that one of them can never stretch the graph over fifty years.
+- **Impossible days.** A reply before 2023 or later than tomorrow comes from a wrong clock (`days.plausible`). `tokens.py` and `t3import.py` leave such replies out and report `bad_date`. "Later than tomorrow" can also mean that the clock is wrong now, so `tokens.py` reads such a log again when the clock gets near that day. `cli.py` also leaves such rows out of every document, so that one of them can never stretch the graph over fifty years.
 
 ## How replies are counted
 
@@ -188,8 +188,8 @@ The rules of `tokens.py`:
 - **Cache writes.** The split into 5 minutes and 1 hour comes from `cache_creation`. What only the total `cache_creation_input_tokens` has, as in old logs, counts as 5 minutes, because that is the API's default. The number of tokens is right in any case; the cost estimate would be too low if they were 1-hour writes.
 - **Work outside `usage`.** The API leaves some tokens out of `usage` and lists them only in `usage.iterations`. An advisor's tokens count as a reply of the advisor's model. A compaction inside a request counts with its reply. When a model stops halfway and another one takes over, the first one's tokens count under its own name if it wrote output. Without output they are left out, because the log does not say whether that try was charged.
 - **Not counted.** The model `<synthetic>`, lines without a model or tokens, broken lines, and lines above 32 MB, which no reply can reach. A subagent's total in the main session's log is a repeat of the subagent's own log.
-- **Marks.** For each file, under a hash of its path: how far it was read, its size and time, and a hash of the last 1,024 bytes before that point. When those bytes changed, the file is read again from the start. A last line without a line break is counted if it is complete, and read again next time.
-- **Problems.** `log_unreadable` when a file or folder cannot be read; its mark stays, so nothing is lost when it can be read again. `bad_date` for as long as such a file exists.
+- **Marks.** For each file, under a hash of its path: how far it was read, its size and time, a hash of the last 1,024 bytes before that point, and the day to read it again if a date was impossible. When those bytes changed, the file is read again from the start. A last line without a line break is counted if it is complete, and read again next time.
+- **Problems.** `log_unreadable` when a file or folder cannot be read; its mark stays, so nothing is lost when it can be read again. `bad_date` for as long as a log exists with a reply that is left out for its date. The mark of that log has the first future day among them; on the day before it, the log is read again from the start. A clock that was behind therefore loses nothing.
 
 ## Python modules
 

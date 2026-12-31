@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from .contract import BurnglassError, Problem, Reply, ScanResult, Tokens
-from .days import local_day, plausible
+from .days import FIRST_DAY, local_day, plausible
 
 # Raise this when the rules for counting change: every log is then read again.
 MARKS_VERSION = 1
@@ -30,6 +30,7 @@ BUFFER = 1 << 20
 LONGEST_LINE = 32 << 20
 GUARD = 1024  # bytes before the mark that must be unchanged to go on from there
 MOST_TOKENS = 10**12  # a higher count for one reply is not a count
+NEVER = "never"  # sorts after every day
 
 UNREADABLE = "Some of Claude Code's logs could not be read, so the token count may be too low."
 BAD_DATE = "Some replies have an impossible date and are not counted."
@@ -80,16 +81,19 @@ class _Mark:
     size: int = -1  # the size and time of the file at that moment
     changed: int = -1
     tail: str = ""  # hash of the last bytes before the offset
-    bad_dates: bool = False  # the part that was read has replies that do not count
+    # "" when every reply that was read counts. Otherwise some have an impossible date, and this
+    # is the first day of those that lie in the future, or NEVER. When that day comes near, it was
+    # our own clock that was behind, so the file is read again.
+    left_out: str = ""
 
     def save(self) -> list:
-        return [self.offset, self.size, self.changed, self.tail, int(self.bad_dates)]
+        return [self.offset, self.size, self.changed, self.tail, self.left_out]
 
     @staticmethod
     def load(saved: Any) -> _Mark | None:
-        if not isinstance(saved, list) or [type(x) for x in saved] != [int, int, int, str, int]:
+        if not isinstance(saved, list) or [type(x) for x in saved] != [int, int, int, str, str]:
             return None
-        return _Mark(*saved[:4], bool(saved[4])) if saved[0] >= 0 else None
+        return _Mark(*saved) if saved[0] >= 0 else None
 
 
 def _files_in(marks: dict) -> dict[str, list]:
@@ -130,21 +134,23 @@ def _read(path: Path, before: _Mark | None, found: _Found) -> _Mark:
     info = os.stat(path)
     if not stat.S_ISREG(info.st_mode):
         return _Mark()  # opening a pipe could wait forever
+    if before and plausible(before.left_out, found.today):
+        before = None
     if before and (before.size, before.changed) == (info.st_size, info.st_mtime_ns):
         return before
 
     with open(path, "rb", buffering=BUFFER) as file:
         # What is written from here on is for the next scan, which sees that the size changed.
         info = os.fstat(file.fileno())
-        offset, bad = 0, False
+        offset, left_out = 0, ""
         if before and _tail(file, before.offset) == before.tail:
-            offset, bad = before.offset, before.bad_dates
+            offset, left_out = before.offset, before.left_out
         file.seek(offset)
         for line, end in _lines(file, offset, info.st_size):
             if b'"usage"' in line and b'"assistant"' in line:  # spares parsing all other lines
-                bad |= not found.add(line)
+                left_out = min(filter(None, (left_out, found.add(line))), default="")
             offset = end
-        return _Mark(offset, info.st_size, info.st_mtime_ns, _tail(file, offset), bad)
+        return _Mark(offset, info.st_size, info.st_mtime_ns, _tail(file, offset), left_out)
 
 
 def _tail(file: BinaryIO, offset: int) -> str:
@@ -185,41 +191,39 @@ class _Found:
     """The replies of one scan, each joined from all its lines in all files."""
 
     def __init__(self, today: str):
-        self._today = today
+        self.today = today
         self._replies: dict[str, tuple[float, str, Tokens]] = {}
 
-    def add(self, line: bytes) -> bool:
-        """Reads one line. False: it has a reply that cannot count, because its date is wrong."""
+    def add(self, line: bytes) -> str:
+        """Reads one line. When its date is impossible, returns the day or NEVER, otherwise ""."""
         try:
             entry = json.loads(line)
         except (ValueError, RecursionError):
-            return True
+            return ""
         parts = _parts(entry)
         if not parts:
-            return True
-        at = _time(entry.get("timestamp"), self._today)
-        if at is None:
-            return False
+            return ""
+        try:
+            at = _time(entry.get("timestamp"))
+            day = local_day(at)
+        except (TypeError, ValueError, OverflowError, OSError):
+            return NEVER
+        if not plausible(day, self.today):
+            return NEVER if day < FIRST_DAY else day
         for key, model, tokens in parts:
             first, _, highest = self._replies.get(key, (at, model, tokens))
             self._replies[key] = (min(first, at), model, highest.highest(tokens))
-        return True
+        return ""
 
     def replies(self) -> tuple[Reply, ...]:
         return tuple(Reply(key, local_day(at), model, tokens)
                      for key, (at, model, tokens) in self._replies.items())
 
 
-def _time(value: Any, today: str) -> float | None:
-    """The Unix time of a line, or None when it is missing or impossible."""
-    try:
-        at = datetime.fromisoformat(value)
-        if at.tzinfo is None:
-            at = at.replace(tzinfo=timezone.utc)
-        seconds = at.timestamp()
-        return seconds if plausible(local_day(seconds), today) else None
-    except (TypeError, ValueError, OverflowError, OSError):
-        return None
+def _time(value: Any) -> float:
+    """The Unix time of a line. Raises when there is none."""
+    at = datetime.fromisoformat(value)
+    return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
 
 
 def _parts(entry: Any) -> list[tuple[str, str, Tokens]]:

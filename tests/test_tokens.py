@@ -13,6 +13,7 @@ from tests.support import backend  # noqa: F401
 from tests.support.log_tree import BIG, SECRET, SMALL, assistant, build
 from burnglass import tokens
 from burnglass.contract import BurnglassError, Tokens
+from burnglass.days import local_day
 from burnglass.store import claude_dir
 
 NOON = datetime(2026, 3, 10, 12, 0, tzinfo=timezone.utc)
@@ -172,10 +173,50 @@ class DayTest(Case):
                 with self.log.open("a") as out:
                     out.write(text(line(3)))
                 self.assertEqual(self.codes(self.scan(again.marks)), ["bad_date"])
+        self.assertEqual(self.codes(self.scan()), ["bad_date"])
         no_date = line(2)
         del no_date["timestamp"]
         self.log.write_text(text(no_date))
         self.assertEqual(self.codes(self.scan()), ["bad_date"])
+
+
+    def test_a_clock_that_was_behind_loses_nothing(self):
+        early = line(1, (1, 0, 0, 0, 0), datetime(2026, 3, 1, 12, tzinfo=timezone.utc))
+        late = line(2, (2, 0, 0, 0, 0), datetime(2026, 3, 9, 12, tzinfo=timezone.utc))
+        later = line(3, (3, 0, 0, 0, 0), datetime(2026, 3, 20, 12, tzinfo=timezone.utc))
+        absurd = line(4, (4, 0, 0, 0, 0), datetime(2099, 1, 1, tzinfo=timezone.utc))
+        old = line(5, (5, 0, 0, 0, 0), datetime(2020, 1, 1, tzinfo=timezone.utc))
+
+        def on(day, marks):
+            with mock.patch.object(tokens, "local_day", side_effect=lambda at: (
+                    day if at is clock else local_day(at))), \
+                    mock.patch.object(tokens.time, "time", return_value=clock):
+                result = self.scan(marks)
+            return result, [c[0] for c in self.counts(result)]
+        clock = object()
+        self.log.write_text(text(early, later, late, absurd, old))
+        first, counts = on("1970-01-01", {})  # a flat clock battery
+        self.assertEqual((counts, self.codes(first)), ([], ["bad_date"]))
+        first, counts = on("2026-03-02", first.marks)
+        self.assertEqual((counts, self.codes(first)), ([1], ["bad_date"]))
+        # Not yet: new lines are read, and the old ones are not read again.
+        with self.log.open("a") as out:
+            out.write(text(line(6, (6, 0, 0, 0, 0), datetime(2026, 3, 2, tzinfo=timezone.utc))))
+        second, counts = on("2026-03-07", first.marks)
+        self.assertEqual(counts, [6])
+        third, counts = on("2026-03-08", second.marks)
+        self.assertEqual((counts, self.codes(third)), ([1, 2, 6], ["bad_date"]))
+        self.assertEqual(on("2026-03-18", third.marks)[1], [])
+        fourth, counts = on("2026-03-30", third.marks)
+        self.assertEqual((counts, self.codes(fourth)), ([1, 2, 3, 6], ["bad_date"]))
+        # What is left has a date that is really wrong. It does not cost a full read each time.
+        with mock.patch("builtins.open", side_effect=AssertionError("opened")):
+            self.assertEqual(on("2027-01-14", fourth.marks)[1], [])
+
+        self.log.write_text(text(early, late))
+        first, _ = on("2026-03-02", {})
+        second, counts = on("2026-03-09", first.marks)
+        self.assertEqual((counts, second.problems), ([1, 2], ()))
 
 
 class LineTest(Case):
@@ -446,8 +487,8 @@ class FileTest(Case):
         (name, mark), = good["files"].items()
         for marks in ({"version": 99, "files": good["files"]}, {"version": 1}, {"files": 5},
                       {"version": 1, "files": {name: None}}, {"version": 1, "files": {name: [1]}},
-                      {"version": 1, "files": {name: [-5, 0, 0, "", 0]}},
-                      {"version": 1, "files": {name: [10**9, 0, 0, mark[3], 0]}}):
+                      {"version": 1, "files": {name: [-5, 0, 0, "", ""]}},
+                      {"version": 1, "files": {name: [10**9, 0, 0, mark[3], ""]}}):
             with self.subTest(marks):
                 self.assertEqual(len(self.scan(marks).replies), 1)
 
