@@ -3,6 +3,8 @@ import "../shared"
 
 SectionStub {
     required property Backend backend
+    property string period: "30d"
+    property string unit: "tokens"
     readonly property var history: backend.history
 
     title: i18n("History")

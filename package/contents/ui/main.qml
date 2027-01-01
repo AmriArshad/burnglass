@@ -38,6 +38,7 @@ PlasmoidItem {
 
     fullRepresentation: PopupView {
         backend: source
+        onCloseRequested: root.expanded = false
     }
 
     onExpandedChanged: {

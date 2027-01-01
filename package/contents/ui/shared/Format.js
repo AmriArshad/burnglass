@@ -34,6 +34,11 @@ function cost(value) {
     return (value.usd > 0 && value.usd < 0.01 ? "<$" : "$") + amount;
 }
 
+// An amount that can be below zero, such as what the cache saved.
+function money(usd) {
+    return (usd < 0 ? "\u2212" : "") + cost({ usd: Math.abs(usd), partial: false });
+}
+
 // Never rounds up to 100%: a limit that is not reached must not look reached.
 function percent(value) {
     return (value > 99 && value < 100 ? 99 : Math.round(value)) + "%";
@@ -50,6 +55,25 @@ function duration(seconds) {
         return hours + "h" + (minutes % 60 ? " " + minutes % 60 + "m" : "");
     }
     return Math.floor(hours / 24) + "d" + (hours % 24 ? " " + hours % 24 + "h" : "");
+}
+
+// "14:13", "Sun 17:00" or "24 Jan 17:00", in the user's own format
+function clock(seconds, now) {
+    const date = new Date(seconds * 1000);
+    const today = new Date(now * 1000);
+    const time = date.toLocaleTimeString(Qt.locale(), 1);  // Locale.ShortFormat, which is unknown in a library
+    if (date.toDateString() === today.toDateString()) {
+        return time;
+    }
+    // A week from now has the same weekday as today.
+    const days = Math.round((new Date(date).setHours(12, 0, 0, 0) - new Date(today).setHours(12, 0, 0, 0)) / 864e5);
+    return date.toLocaleDateString(Qt.locale(), days > 0 && days < 7 ? "ddd" : "d MMM") + " " + time;
+}
+
+// "2027-01-14" -> "14 Jan 2027"
+function date(day, format) {
+    const [year, month, number] = day.split("-").map(Number);
+    return new Date(year, month - 1, number).toLocaleDateString(Qt.locale(), format || "d MMM yyyy");
 }
 
 function age(readAt, now) {

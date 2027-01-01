@@ -54,4 +54,5 @@ QtObject {
         ? Kirigami.Theme.defaultFont.pixelSize : Math.round(Kirigami.Units.gridUnit * 0.75)
     readonly property int smallSize: Math.round(textSize * 0.88)
     readonly property int titleSize: Math.round(textSize * 1.4)
+    readonly property int heroSize: Math.round(textSize * 5.5)
 }
