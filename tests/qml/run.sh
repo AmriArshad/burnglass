@@ -3,5 +3,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/runtime
+export TZ=Europe/Amsterdam  # has days of 23 and 25 hours, which UTC would hide
 mkdir -p -m 700 "$HOME" "$XDG_RUNTIME_DIR"
 exec dbus-run-session -- qmltestrunner -input .
