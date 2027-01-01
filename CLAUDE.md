@@ -28,6 +28,7 @@ A pull request says what a user sees before and after, how it was tested, and wh
 - **Tests:** each test must fail when the code it covers is wrong. When a bug gets past the checks, correct it, find out why the checks missed it, and add the smallest check that catches it.
 - **Packages:** Python standard library and Plasma's own QML modules only. Ask the owner before you add another package.
 - **No GitHub Actions** without the owner's yes. Checks run through `scripts/check.sh`.
+- **Pushes:** git runs `scripts/check.sh --quick` before every push and stops the push if it fails. Put unfinished work that only needs saving on a branch that starts with `wip/`: there only the scan for personal data runs. Never use `--no-verify`. The full `scripts/check.sh` is still necessary before a merge.
 - **Honest screens:** always show how old a limit reading is. Never show a guess as a fact.
 - **Other widgets:** learn from them, but do not copy their code or their look.
 - Before you show a screen, correct the spacing, the alignment and anything unfinished. Look at it in a light and a dark theme, and on a small panel.
