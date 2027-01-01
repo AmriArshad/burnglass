@@ -39,14 +39,37 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 - **Main way.** `claude -p "/usage" --output-format stream-json --verbose` runs a local command. Checked with Claude Code 2.1.358: it ends in a few seconds, and reports 0 turns and 0 tokens.
 - The [Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) says that the assistant message in that output carries `usage_report`, with `rate_limits.limits`: rows with `kind` (such as `session`, `weekly_all`, `weekly_scoped`), `percent`, `resets_at`, `scope`, `severity` and `is_active`. It comes only when the user is signed in with a Claude plan. The docs call the shape experimental, so parse it defensively and fall back to "no reading". Not checked: the test machine had no plan sign-in, so the rows were never seen. **The first test on the owner's PC must confirm this.**
 - Read in the same reference on 31 December 2026: a row also has `group`, and `scope` holds `model.display_name` or `surface.display_name`. `severity` is `normal`, `warning` or `critical` so far. `resets_at` is an ISO 8601 time or `null`. `rate_limits` or `limits` can be `null`, and the whole report is missing for API keys, `setup-token` logins and usage-based billing. The page asks clients to classify a row by `kind` and to keep the server's rows and order.
-- Add `--no-session-persistence`, `--strict-mcp-config` and a limited `--setting-sources`, and run it in an empty folder, so that a reading leaves no session file and starts no project hooks. Checked: these flags are accepted together. Not checked: that user-level hooks stay quiet.
-- The [costs page](https://code.claude.com/docs/en/costs) says that the request for plan limits can itself be rate limited, and that Claude Code then shows a last-known reading. Read slowly (every 5 minutes or more, and when the drop-down opens), back off after a failure, and always show the age.
+- **How feature 3 checked this**, on 31 December 2026 with the unmodified Claude Code 2.1.358 and the Agent SDK reference of that day. In a container without a network, `api.anthropic.com` pointed to a small stand-in server on the same machine, with a made-up sign-in and made-up rows. So the program's own behaviour was seen, with rows shaped as the reference says. Real rows from a real plan are still not seen.
+- **Flags.** `--safe-mode --setting-sources user --no-session-persistence --strict-mcp-config`, in an empty folder. Checked: 0 turns, 0 tokens, no session file in `projects/`, and no hook ran. Without `--safe-mode`, user-level `SessionStart` and `SessionEnd` hooks do run. Worse, a user's own command or skill called `usage` then runs in place of the built-in one, and sends a request to a model at every reading. Safe mode stops both, and still uses the proxy and other `env` values from the user's settings. Not checked: hooks from an administrator's managed settings, which safe mode may keep.
+- **Traffic.** Each run also makes Claude Code's own start-up requests and telemetry, as any session does. `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops them, but it also stops the request for the limits, so Burnglass does not set it. `DISABLE_TELEMETRY` leaves the limits working; that choice stays with the user. Burnglass sets `DISABLE_AUTOUPDATER`, so that an update is never stopped halfway.
+- **Keys.** `claude -p` always uses `ANTHROPIC_API_KEY` ([authentication page](https://code.claude.com/docs/en/authentication)), but a normal session asks first. Checked: with the key set, a plan sign-in shows no limits. So Burnglass asks without the key first, and with it only when there is no other sign-in. It leaves the key alone when `ANTHROPIC_BASE_URL` is set.
+- **Oldest version: 2.1.273.** Checked: 2.1.273 and 2.1.358 give the report. 2.1.200 and 2.1.272 answer without it. 2.1.168 does not know `--safe-mode`, and Burnglass never runs without that flag. Older ones get their own message, `claude_old`.
+- **Age.** The [costs page](https://code.claude.com/docs/en/costs) says that the request for plan limits can itself be rate limited, and that Claude Code then shows a last-known reading of up to 60 minutes old. Checked, with answers 429 and 500: the *text* of the answer then repeats the old percentages without any note, but `usage_report` has `limits: null`, and after an hour `rate_limits: null`. So read only the report, never the text. The answer does not say why the limits are missing, so a rate limit normally shows as `no_report`. Also checked: when the last request was less than a minute ago, Claude Code repeats its answer in the report and does not say so. A reading can therefore be up to one minute older than its age says.
+- Read slowly (every 5 minutes or more, and when the drop-down opens), back off after a failure, and always show the age.
 - **Second way, optional.** The [status line](https://code.claude.com/docs/en/statusline) gets `rate_limits.five_hour` and `rate_limits.seven_day`, each with `used_percentage` and `resets_at`, after a session's first reply. It needs a change to the user's Claude Code settings, so it must be opt-in and must keep an existing status line.
 
 ### Signing in
 
 - Anthropic's [legal page](https://code.claude.com/docs/en/legal-and-compliance), checked: third-party developers may not offer Claude.ai login in their own apps, and may not "collect, store, or intermediate Claude.ai credentials or session tokens". Sign-in must complete through Anthropic's own flow. The Claude Code and Anthropic names and logos may not be part of a product's name or logo.
-- So the "Sign in" button opens a terminal with `claude auth login`, and `claude auth status --json` tells the widget whether it worked. Use only the signed-in yes or no and the plan type from that output, and never save the account's email address.
+- So the "Sign in" button opens a terminal with `claude auth login`, and `claude auth status --json` tells whether it worked (only as described below). Use only the signed-in yes or no and the plan type from that output, and never save the account's email address.
+- Checked with 2.1.358 by feature 3: the output has `loggedIn` and, for a plan, `subscriptionType` (`max` in the test). Signed out it prints `loggedIn: false` and ends with exit code 1. API keys and `CLAUDE_CODE_OAUTH_TOKEN` count as signed in, without a `subscriptionType`. `/usage` itself does not say that nobody is signed in. It gives a plan name whether or not the login still works.
+- **Reading must never sign the user out.** The access token lasts some hours, and the first `claude` after that renews it. The renewal token works once. So a `claude` that ends after the server took it, but before the new login is saved, leaves a used one behind, and the next `claude` deletes the login. Checked on 31 December 2026 with 2.1.358 and 2.1.273, a made-up expired login and a stand-in server that accepts each renewal token once:
+
+  | What runs while the server renews | Login afterwards |
+  | - | - |
+  | `/usage`, answer after 3 or 25 seconds | saved |
+  | `/usage`, answer after 40 seconds or never | lost: Claude Code itself gives up after 30 seconds |
+  | `/usage`, stopped with SIGTERM, SIGHUP or SIGINT | lost: it ends 2 seconds later without saving |
+  | `/usage`, stopped with SIGKILL | a used renewal token stays in the file |
+  | `/usage`, and whoever reads its output is gone | saved |
+  | Two `/usage` at the same time | saved: the second one waits for the first |
+  | `claude auth status`, answer after 1 second or more (2.1.273) or 12 seconds or more (2.1.358) | lost: it does not wait long enough |
+  | `claude auth status` with a proxy setting that leads nowhere | not touched: no renewal starts |
+
+  The [changelog](https://code.claude.com/docs/en/changelog) has corrections for several of these cases. Not known: whether the real server forgives a used renewal token.
+- **So Burnglass works like this.** `/usage` runs first, and `claude auth status` only after `/usage` ended by itself: when the plan name is unknown or a day old, after a forced reading, or when the answer has no report. It then runs without a network, through `--settings` too, because `env` in the user's settings wins over the environment. After a time-out, a crash or missing limits it does not run. `/usage` gets 180 seconds; with a server that never answers it ended by itself after 37. When Burnglass is stopped, `claude` goes on and ends by itself.
+- **What remains.** (1) A server that needs more than 30 seconds for the renewal, or an answer that is lost on the way. (2) Logging out or shutting down in the moment of a renewal: the system stops `claude` too. (3) A `claude` that still renews after 180 seconds. Each can happen to any Claude Code session, but Burnglass starts `claude` often, so it is often the one that renews. (4) Managed settings that force a proxy would give `claude auth status` its network back.
+- **For features 9 and 11:** do not run `claude auth status` or any other `claude` command yourself, and never stop one. After the sign-in terminal has closed, use `backend.checkLimitsNow()` once and read `setup` and `claude`.
 
 ### Reading the tokens
 
@@ -72,6 +95,8 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 
 - Possible, from its [source](https://github.com/pingdotgg/t3code), read on 1 January 2027: the server keeps `usage-scan-cache-v23.json` in its state folder (`userdata` under its base folder), with usage records that stay after Claude Code deletes the transcript. Its default is 92 days (`usageHistoryRetentionDays`), and it can be set to `unlimited`.
 - The file is internal, compact and versioned (the name was `v23` that day), so support the versions that you can test and refuse others with a clear message. Not checked: a real file from a real install.
+- Read again on 1 January 2027 at commit `ad49dc16b87e309e4b267507a85ca9fbbd06d311`, with the last commit of every version from 4 to 23: the file has one row per reply, with its time and the ids from Claude Code's log, so local days and prompt bands can be worked out. Since version 20 (December 2026) there is a second file, `.changes`, that an import must read too. The one-hour cache writes are marked since version 13 (November 2026). Burnglass reads 13 to 23; the stable releases 0.1.13 to 0.1.18 wrote 17, 18, 21 and 23. [data.md](data.md) has the details.
+- **Not checked: a file that T3 Code's own code wrote.** The tests use files that were made by hand from its source. T3 Code's code was not run. The owner's real file is the first real test.
 - Import only the Claude records, read only, once per file. Days that both sources cover must not be counted twice.
 
 ### What the graph can and cannot count
@@ -113,8 +138,8 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 **Group B, side by side**
 
 - [x] 2. **Token reader.** Reads Claude Code's logs into daily totals per model. Includes duplicates, subagents, broken lines and partly written files.
-- [ ] 3. **Limit reader.** Reads the limits and the sign-in state through the `claude` command, with the age of the reading, back-off and clear error states.
-- [ ] 4. **Panel view.** Built on sample data, with every state in "The product".
+- [x] 3. **Limit reader.** Reads the limits and the sign-in state through the `claude` command, with the age of the reading, back-off and clear error states.
+- [x] 4. **Panel view.** Built on sample data, with every state in "The product".
 - [x] 5. **Cost estimate.** The price table and the calculation.
 
 **Group C, side by side after B**

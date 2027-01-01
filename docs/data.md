@@ -105,7 +105,7 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
 - "1 month" on the screen is `30d`: today and the 29 days before it. In the same way, 90 days and 1 year (365 days) include today.
 - `days` runs from `first_day` to today without gaps; a day without use has zeros. When `first_day` is later than a period's `from`, the period is not complete, and the screen should say so.
 
-**`import`**, only from `import-t3`: `{ "days_added": 12, "first_day": "...", "last_day": "..." }`, or `null` when it failed. `problems` says why.
+**`import`**, only from `import-t3`: `{ "days_added": 12, "first_day": "...", "last_day": "..." }`, or `null` when it failed. `command_problems` says why. Importing the same file again gives `days_added: 0` and the same two days. The days are those with Claude replies in the file, also when our own logs already had them.
 
 ### `setup`
 
@@ -126,7 +126,7 @@ It says how the last try to read the limits ended.
 | - | - | - |
 | `none` | No try has ended yet. | empty, `null` |
 | `ok` | Claude Code gave its limits. An empty list is possible: the server reported no meters. | from this try |
-| `no_plan` | Claude Code answered and is signed in, but the sign-in check names no Claude plan and the answer has no limits. API keys and `setup-token` logins are like this. It is an answer, not a problem: `problems` stays empty. | empty, `null` |
+| `no_plan` | Claude Code answered and is signed in, but the sign-in check names no Claude plan and the answer has no usage report. API keys and `setup-token` logins are like this. It is an answer, not a problem: `problems` stays empty. | empty, `null` |
 | `failed` | Any other end. `problems` says why: not installed, signed out, no answer, or `no_report` when there is a plan but the answer has no limits that can be used. | **the last good ones stay** |
 
 After a failure or a sign-out the last good meters stay, with their own `read_at`. The screen shows them with their age, and `stale_at` and `resets_at` work as always. When `limits.json` itself cannot be read, `status` is `failed` without meters.
@@ -154,10 +154,10 @@ After a failure or a sign-out the last good meters stay, with their own `read_at
 
 | Source | Codes |
 | - | - |
-| `limits` | `limits_unreadable` (our own saved file), `claude_missing`, `signed_out`, `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer), `rate_limited` |
+| `limits` | `limits_unreadable` (our own saved file), `claude_missing`, `signed_out`, `claude_old` (older than 2.1.273: only an update helps), `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer; also the usual sign of a rate limit, because Claude Code does not say why), `rate_limited` (only when the answer says so) |
 | `tokens` | `log_unreadable`, `bad_date` (some replies have an impossible date and are not counted) |
 | `archive` | `archive_unreadable`, `archive_newer` (written by a newer Burnglass), `archive_not_saved` (full disk or no permission), `archive_busy` (another process kept it locked for 20 seconds), `sqlite_missing` (some systems package Python's SQLite module apart) |
-| `import` | `import_not_found`, `import_unreadable`, `import_unsupported` |
+| `import` | `import_not_found`, `import_unreadable` (no permission, or not a file), `import_damaged` (also half-written files, and files that are not JSON), `import_not_t3` (JSON from something else), `import_unsupported` (the message says whether the version is too new or too old), `import_too_large` (over 2 GB), `import_empty` (no Claude replies in it), `bad_date` (the import worked, but some replies have an impossible date and are not counted) |
 | `backend` | `python_old`; from QML itself: `python_missing`, `contract` |
 | any | `internal`: a bug in that part |
 | any | `not_built`, until its feature is done |
@@ -205,6 +205,24 @@ The rules of `archive.py`. Everything is in one SQLite file, `history.sqlite3`, 
 - **Imports** stay apart from our own replies, and `daily` compares the two each time it is called, because our own logs can still grow. For one day and one model it takes all rows from the side with more tokens, over all bands and types together, and our own when they are equal. It never mixes: the two sides describe the same replies, so a band from one and a band from the other would count some twice. The bands on the screen are therefore those of the winning side, and when the winner changes from an import to our own logs, the cost can move in both directions while the total only grows. "One model" means all its ids (`undated_id`), because another program can write them differently. Two imports are compared in the same way.
 - **Speed**, measured with a million replies over three years and 3,000 marks, on a computer with a fast disk: `daily` 0.04 seconds (0.08 with an import), `add` with 20 new replies under 0.01, the first `add` of the whole million 11 seconds and about 550 MB of memory.
 
+## How T3 Code's history is read
+
+The rules of `t3import.py`. The plan names the commit whose source this was read from.
+
+- **Place.** `userdata/usage-scan-cache-v23.json` in `T3CODE_HOME`, or else in `~/.t3`; the number is the version. The desktop app and the server, stable and nightly, use the same folder. T3 Code's own development server uses `dev` in place of `userdata`; that one only with `--path`. Plasma may not have a `T3CODE_HOME` that is set in a shell's start file.
+- **Two files.** From version 20 on, small updates go to a second file with `.changes` after the name. Both are read, whichever one was chosen. All replies of both count: what the second one replaces or drops was used all the same.
+- **Several versions in the folder.** They are joined. The newest must be readable. Older ones that are not are skipped, as T3 Code does.
+- **Shape.** One JSON object. `files` has an entry per log: the program in `p`, rows in `r`, and in `t` the rows of a last line without a line break. `models` and `version` come after it. A row is one reply: `[time in ms, index in models, session, input, cache read, cache write, output, thinking, key, cost, speed, ...]`, with the one-hour part of the cache writes at index 13. Thinking is part of output. In version 23 a row `[path, start, count]` says that a fork repeats rows of a log before it; those are skipped.
+- **Versions 13 to 23.** Before 13 the one-hour writes are not marked, and before 12 T3 Code kept the first line of a reply, whose output is too low. Updating T3 Code brings an old file up to date. A newer version is refused until someone has read what changed.
+- **Only Claude Code's logs**, `p` is `claude`. Claude models in other programs are left out, because our own reader does not count them either.
+- **One reply.** Rows with the same key and model are one, with the highest counts and the earliest time. An advisor's calls in one reply are joined per model. So days, prompt bands and counts come out as from our own logs.
+- **All or nothing.** One broken row refuses the file. Impossible dates are the only thing that is left out.
+- **Once per file.** `file_id` is a hash of the content. It also has the day when a date was left out, so that the file counts in full after the clock is set right.
+- **Not joined with our own replies by `Reply.key`**, although the ids for it are in the file. T3 Code keeps old rows when it updates a file, so rows from before version 13 can lack the one-hour part. The highest value of each field would then count the same write as 5 minutes and as 1 hour. T3 Code also names another model than we do when one took over from another. Days are compared instead ("Imports" above).
+- **Known gap.** The day is worked out in the time zone of the moment of the import. After a move to another time zone, a reply near midnight can be on one day in our own logs and on the next in the import, and count on both.
+- **Private.** The file has paths, session ids and message ids. None of them leaves the module.
+- **Speed**, measured with a made-up file of a million replies (132 MB): 13 seconds and about 530 MB of memory.
+
 ## Python modules
 
 All in `package/contents/code/burnglass/`. The types are in `contract.py`. The signatures in the stubs are the interface: keep them, or change this file in the same pull request.
@@ -217,7 +235,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `models.py` | feature 5 | `plain_id(model) -> str`, `undated_id(model) -> str`, `on_bedrock(model) -> bool` |
 | `cost.py` | feature 5 | `cost_of(model, tokens, day, band) -> Cost or None`, `price_table() -> dict` |
 | `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage] or None` |
-| `t3import.py` | feature 10 | `import_history(path) -> dict` |
+| `t3import.py` | feature 10 | `import_history(path) -> dict`, the `import` part, plus `problems` that `cli.py` moves to `command_problems` |
 
 - **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. `cli.py` guards each call, also against bugs, which it reports as `internal`. When `limits.refresh` fails in this way, the problem is a command problem, and the document shows what `limits.load` returns. One exception: `cost_of` is called for every row and must never raise. It must return `None` instead. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` should not raise for a failed reading: it saves the problem in the `LimitState` with the last good meters.
 - **tokens.** `scan` returns every new or changed reply once. `Reply.key` is the same in every file that repeats the reply: a short hash of `message.id`, `requestId`, the model and what the model did. `marks` is plain JSON that only `tokens.py` understands, and `{}` means "read everything". See "How replies are counted".
@@ -231,8 +249,13 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 - **limits.** `installed`, `signed_in` and `plan` go in; the account's email address never does. The server's `severity` words are `normal`, `warning` and `critical` today, and may change. `kind` values that are new must pass through.
 - **Two widgets.** Each panel can have its own widget, and all of them run the same commands. `limits.py` must hold `store.locked("limits")` while it checks whether a reading is due, runs `claude` and writes `limits.json`. The second one then finds a fresh reading and does not run `claude` again. `load` needs no lock, because files are replaced in one step.
 - **When to read.** The widget runs `limits` when `next_try_at` has passed, so every try must save a new one: after a good reading `read_at` plus the interval, after a failure the end of the back-off. A back-off lasts one hour at most, because the widget does not believe a longer wait than that or the interval. A `read_at` or `next_try_at` that a wrong clock put too far ahead must not stop a reading.
+- **Back-off.** One interval, then two, four and so on, one hour at most. A missing or signed-out Claude Code is checked at every interval, because there is no login to ask a server with. `--opened` can bring the next reading forward to one minute after a good one, not less: Claude Code repeats its own answer for a minute.
+- **A reading's time** is the moment before Claude Code was asked. The numbers can be up to one minute older, for the same reason.
+- **Time limit.** `limits` takes at most 185 seconds when Claude Code hangs while it is asked. The short checks afterwards normally take less than a second; each has its own limit of 65 seconds and there are at most two, so the longest is a little over 5 minutes. Waiting for another widget's reading comes on top.
+- **Never damage the sign-in.** Only `limits.py` runs `claude`, except the terminal for `claude auth login`. No other part runs `claude auth status` or stops a `claude`: that can sign the user out while the login is being renewed. "Reading must never sign the user out" in `docs/plan.md` has the reasons.
+- **After a failure** `signed_in` and `plan` stay as they were last known, unless the answer said something new. The plan name is asked again once a day and with `--force`.
 - **After a sign-in.** `force` skips the interval and the back-off, and checks the sign-in state too. It does not skip the lock.
-- **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` by `limits.py`, `history.sqlite3` by `archive.py`. Use `store.write_json` for JSON.
+- **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` and the folder `empty` (where `claude` runs) by `limits.py`, `history.sqlite3` by `archive.py`. Use `store.write_json` for JSON.
 
 ## QML
 
