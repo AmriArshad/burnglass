@@ -89,7 +89,7 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 - Checked in the [settings reference](https://code.claude.com/docs/en/settings-reference): Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`). Sessions from Claude Desktop are kept.
 - So Burnglass keeps its own archive under `$XDG_DATA_HOME/burnglass`, as daily totals per model. A total never goes down because a log was deleted. Reading the same log twice must not count it twice.
 - That needs more than daily totals: the archive also keeps a hash and the token counts of every reply, about 40 MB for a million (measured on 31 December 2026). [data.md](data.md) says why old ones are not dropped.
-- Python's SQLite module can be a package of its own. Without it the widget shows its limits and says why there is no history. Not checked on Arch Linux.
+- Python's SQLite module can be a package of its own. Without it the widget shows its limits and says why there is no history. On Arch Linux it needs the package `sqlite`, which Arch lists as optional for `python` (read on its package page on 1 January 2027, not tried). `install.sh` stops when the module is missing.
 
 ### Importing T3 Code's history
 
@@ -116,6 +116,16 @@ Checked on 31 December 2026 against that page and Anthropic's release notes:
 ### Existing widgets
 
 [Limit Rings](https://github.com/Flexomatic81/limit-rings) (MIT) and [claude-usage-kdewidget](https://github.com/Davidaprilio/claude-usage-kdewidget) (GPL) are reported to read the login token and call an undocumented endpoint. Burnglass does not. [plasma-prayer-times](https://github.com/AmriArshad/plasma-prayer-times) is the owner's own Plasma 6 widget: a Python script that prints JSON, with a QML front end. The same shape suits Burnglass.
+
+### Installing
+
+Checked on 1 January 2027 in the container, with Plasma 6.7.5 and a running panel:
+
+- `kpackagetool6` replaces an installed widget by deleting the old version first. When the widget folder is a link, `--remove` deletes what the link points to. So `install.sh` moves the folders itself, and can put the old version back.
+- A new widget is in the widget list at once. Only when Plasma read its widgets a few seconds before the installation, the list can still be the old one: closing it and opening it again some seconds later helped. `kpackagetool6 --install` is no different.
+- After an update the old QML runs on until Plasma's shell starts again. After an uninstall the widget stays in the panel until the user removes it there. Neither `install.sh` nor `kpackagetool6` changes that.
+- The icon of the widget list must be in the icon theme. `install.sh` puts it into the user's `hicolor` folder, and a running Plasma finds it there.
+- `metadata.json` needs no licence field.
 
 ### Testing Plasma in the cloud
 

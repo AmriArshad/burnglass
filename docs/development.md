@@ -25,6 +25,10 @@ A missing tool is a failure, not a skip. `check.sh` also runs the widget in a re
 - QML tests are in `tests/qml/tst_*.qml`.
 - The scan covers files, history and commit messages. It tells you where a match is, not what it is. Commit first and it is in the history, so run the quick checks before a commit.
 
+## The installer
+
+`install.sh` copies `package/` and the icon into the user's home folder. To try a change in your own panel, run it again and restart the shell: `systemctl --user restart plasma-plasmashell`. `tests/test_install.py` runs it with stand-ins for Plasma's programs, and `container/install-test.sh` with the real ones.
+
 ## Screenshots
 
 ```sh

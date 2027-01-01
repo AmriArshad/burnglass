@@ -1,6 +1,6 @@
 # Burnglass
 
-A KDE Plasma 6 panel widget that shows how much of your Claude limits you have used. One click opens your token history. The name is token **burn** plus an hour**glass** that runs until the next reset.
+A KDE Plasma 6 panel widget that shows how much of your Claude limits you have used. One click opens your token history. The name is token **burn** plus an hour**glass** counting down to the next reset.
 
 ![The drop-down, with made-up sample data](docs/screenshots/dropdown.png)
 
@@ -57,7 +57,7 @@ The installer needs no network. It puts the widget and its icon into your home f
 ### 3. Add it to your panel
 
 1. Right-click the panel and choose "Add or Manage Widgets…". Older versions of Plasma say "Add Widgets…".
-2. Search for Burnglass and drag it to the panel. If it is not in the list, close the list and open it again.
+2. Search for Burnglass and drag it to the panel. If it is not in the list, close the list, wait a few seconds and open it again.
 3. Click the widget.
 
 ## The first run
@@ -129,7 +129,7 @@ Burnglass reads the logs that Claude Code writes on this computer, every two min
 
 | Counted | Not counted |
 | - | - |
-| Claude Code on this computer, also when another program such as an editor runs it | Claude in the browser, in the desktop app's chat and on a phone |
+| Claude Code on this computer, also when another program such as T3 Code runs it | Claude in the browser and on a phone |
 | Its subagents | Claude Code on other computers and in the cloud |
 | Input, cache reads, cache writes and output. Thinking is part of output. | Logs that were deleted before you installed Burnglass, unless you import them from T3 Code |
 
@@ -146,7 +146,7 @@ The cost is an **estimate**: what the same tokens would cost on the Claude API a
 - **Only numbers are stored.** To count the tokens, Burnglass reads the logs, which also contain your conversations. It saves token counts, days, model names, and short codes (hashes) that stop a reply from counting twice. It never saves your prompts, Claude's replies or the names of your projects.
 - **Your history is one file**, `~/.local/share/burnglass/history.sqlite3`. Only your user can read it. Copy it to make a backup.
 
-**One small risk that remains.** Every few hours Claude Code renews your sign-in. Because Burnglass starts Claude Code often, it is often the one during which this happens. If Claude Code is cut off in exactly that moment, you can be signed out, and have to sign in again. That can happen when you log out or shut down, when Plasma restarts, or when the connection is lost or very slow. It can happen with any Claude Code session. Burnglass is built to avoid it: it never stops a running `claude`, and it never uses a faster way that is less safe. A longer time between readings makes it less likely.
+**One small risk that remains.** Every few hours Claude Code renews your sign-in. Because Burnglass starts Claude Code often, it is often the one during which this happens. If Claude Code is cut off in exactly that moment, you can be signed out, and have to sign in again. That can happen when you log out or shut down, when Plasma restarts, or when the connection is lost or very slow. It can happen with any Claude Code session. To keep the risk small, Burnglass never stops a running `claude`. A longer time between readings makes it less likely.
 
 ## When something is wrong
 
@@ -173,10 +173,11 @@ The cost is an **estimate**: what the same tokens would cost on the Claude API a
 **"The saved token history could not be read."** The history file is damaged. Burnglass never changes or deletes such a file, and counts nothing new until you move it away by hand:
 
 ```sh
-mv ~/.local/share/burnglass/history.sqlite3 ~/history-damaged.sqlite3
+mkdir ~/burnglass-damaged
+mv ~/.local/share/burnglass/history.sqlite3* ~/burnglass-damaged/
 ```
 
-If you have a backup, copy it to the old place. Without one, Burnglass starts again from the logs that Claude Code still has, normally those of the last 30 days. Do not wait longer than that, or those days are lost too.
+If you have a backup, copy it to `~/.local/share/burnglass/history.sqlite3`. Without one, Burnglass starts again from the logs that Claude Code still has, normally those of the last 30 days. Do not wait longer than that, or those days are lost too.
 
 **"The token history was written by a newer Burnglass."** Update Burnglass.
 

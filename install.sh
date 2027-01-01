@@ -129,7 +129,7 @@ install_widget() {
             "Add it to your panel:" \
             "  1. Right-click the panel and choose \"Add or Manage Widgets…\"." \
             "  2. Search for Burnglass, and drag it to the panel. If it is not there," \
-            "     close the list and open it again." \
+            "     close the list, wait a few seconds and open it again." \
             "  3. Click it. It shows what to do next."
     fi
 }
