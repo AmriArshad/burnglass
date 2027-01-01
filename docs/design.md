@@ -135,9 +135,15 @@ Pictures: [the limits in each state](screenshots/dropdown-limits.png), [totals a
   - When name, reset time and percent do not fit on one line, the reset time goes below the name in every row.
 - **Problems** stand under the heading, each with a "!". When reading the limits failed, a button in words says "Read the limits again".
 - **Old reading.** Every limit keeps its row, in the old colours, and the age in the heading begins with "Old reading".
-- **Graph.** The period also applies to the totals and the models below it. The chosen period and unit are peach and bold with a line under them, so that colour is not the only signal.
+- **Graph.** The period also applies to the totals and the models below it. The chosen period and unit are peach and bold with a line under them, so that colour is not the only signal. [How it looks](screenshots/history-graph.png).
   - **Exact number.** A thin vertical line marks the day under the pointer, and the total in the heading is replaced by the date and the exact number of that day: "Tue 12 Jan · 31,204,518 tokens". No floating box. It goes back when the pointer leaves. With keyboard focus, the left and right arrows move the line, and Escape removes it.
-  - **Incomplete period.** When `first_day` is later than the period's `from`, a small text beside the total says "history starts 14 Dec".
+  - **Incomplete period.** When `first_day` is later than the first day of the graph, a small text beside the total (below it when there is no room) says "history starts 14 Dec".
+    The time before the first day is empty and has no ground line, because "not known" is not "no use". "All time" begins at the first day, but shows at least 7 days.
+  - **Steps.** One for each day, from zero, cut into blocks. Scale: one thin line at a round number that no step goes over, with its value above it. Any use is at least one pixel high.
+  - **Too many days.** When a day would be narrower than one pixel, a step is 7 days, counted back from today. When that is too narrow as well, it is a calendar month. The screen then says "each step is 7 days", and the heading names the days: "4 – 10 Jan 2027 · 131,204,518 tokens".
+  - **Missing prices.** A grey dot above a step means that the step is a lower bound. A dot on the ground means that nothing on that day has a price. When steps have no gaps between them, as in a year by day, the dots stand in one row below the ground line instead. A line below the graph explains the dots.
+  - **Keyboard focus.** The chosen word gets a second line above it. In the graph the scale line and the ground line become bright.
+  - **Loading.** While a history that exists is loading, its place stays free, so that the drop-down does not jump.
   - **First scan.** While `backend.running` has `scan` and there is no usage yet, graph, totals and models give way to one line: "Reading Claude Code's logs…". Not "nothing read yet", and no zeros.
 - **Totals.** "Cache write" is one column with one sum. Its label has two small swatches, for 5 minutes and 1 hour, and the stacked bar keeps both colours. Every other label has one swatch. All colours are in `tokenType`. Below the bar: the estimated cost and the cache savings. While the graph shows cost, its heading has the cost, so "All tokens" takes that place here. Without any history, totals and models are hidden, and the history section says why.
 - **Models.** Share bars are peach, because a share is not a level. Share and order follow the chosen unit. A model without a price has no share of the cost: a dash and dots.

@@ -146,12 +146,12 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 - [x] 6. **History archive.** Lasting daily totals that survive deleted logs. Needs 2.
 - [ ] 7. **Drop-down: limits, totals and models.** Needs 3 and 5.
-- [ ] 8. **Drop-down: history graph.** 1 month, 90 days, 1 year and all time, tokens or cost, with the exact number on hover. Built on sample data, then joined to 6.
+- [x] 8. **Drop-down: history graph.** 1 month, 90 days, 1 year and all time, tokens or cost, with the exact number on hover. Built on sample data, then joined to 6.
 
 **Group D, side by side after C**
 
 - [ ] 9. **Sign-in and first run.** The guided path from a new install to the first reading.
-- [ ] 10. **T3 Code import.** Needs 6.
+- [x] 10. **T3 Code import.** Needs 6.
 - [ ] 11. **Settings.** What the panel shows, how often to read, and the import.
 
 **Group E, last**

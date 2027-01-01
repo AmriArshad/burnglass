@@ -26,13 +26,14 @@ from .days import local_day, plausible
 # for an hour. Add a new one only after reading what changed in T3 Code's usageScanCache.ts.
 VERSIONS = range(13, 24)
 # Raise this when the rules for reading change: files that were imported before then count as new.
-RULES = 1
+RULES = 2
 
 CHANGES = ".changes"  # from version 20 on, T3 Code saves small updates in a second file
 SYNTHETIC = "<synthetic>"  # Claude Code's own messages, which no model wrote
 CHUNK = 1 << 20  # characters
 LARGEST_FILE = 2 << 30
-LONGEST_VALUE = 256 << 20  # one log's replies; a real log has a hundred bytes for each
+# One log: 600,000 replies at a hundred bytes each. Tiny rows take 26 times as much memory as text.
+LONGEST_VALUE = 64 << 20
 MOST_TOKENS = 10**12  # a higher count for one reply is not a count
 
 _NAME = re.compile(r"usage-scan-cache(?:-v(\d{1,6}))?\.json")
@@ -40,7 +41,10 @@ _ADVISOR = re.compile(r"(.*:advisor):\d+", re.DOTALL)
 _SPACE = re.compile(r"[ \t\r\n]*")
 _decode = json.JSONDecoder().raw_decode
 
-# (T3 Code's key for the reply, model) -> (Unix milliseconds, *the five counts of Tokens).
+# (T3 Code's key for the reply, model) ->
+# (Unix milliseconds, input, cache read, all cache writes, the one-hour part of them, output).
+# The writes are split only after all copies are joined: a copy that an older T3 Code saved does not
+# say which part was for an hour, and would count the same write once more as 5 minutes.
 # Plain tuples, because a file can have a million replies.
 _Replies = dict[tuple[Any, str], tuple]
 
@@ -119,6 +123,10 @@ def _unreadable() -> BurnglassError:
     return _error("import_unreadable", "The T3 Code file could not be opened.")
 
 
+def _too_large() -> BurnglassError:
+    return _error("import_too_large", "The file is too large to import.")
+
+
 def _read_with_changes(path: Path) -> tuple[_Replies, str]:
     """The replies of a cache and of its changes file, and a hash of both."""
     base = path.with_name(path.name.removesuffix(CHANGES))
@@ -132,7 +140,7 @@ def _read_with_changes(path: Path) -> tuple[_Replies, str]:
                 raise _unreadable()
             with open(file, "rb") as data:
                 if os.fstat(data.fileno()).st_size > LARGEST_FILE:
-                    raise _error("import_too_large", "The file is too large to import.")
+                    raise _too_large()
                 content.update(hashlib.file_digest(data, "sha256").digest())
                 data.seek(0)
                 # What the changes replace or no longer have was used all the same, so nothing
@@ -164,9 +172,9 @@ class _Json:
     def _more(self) -> bool:
         kept = self._text[self._at:]
         if len(kept) > LONGEST_VALUE:
-            raise _Broken
+            raise _too_large()
         # Twice as much each time, so that a long value is not tried again too often.
-        piece = self._file.read(max(CHUNK, len(kept)))
+        piece = self._file.read(min(max(CHUNK, len(kept)), LONGEST_VALUE + 1 - len(kept)))
         self._text, self._at = kept + piece, 0
         return piece != ""
 
@@ -291,9 +299,10 @@ def _add_log(log: Any, found: dict) -> bool:
                 or not (key is None or isinstance(key, str))
                 or any(type(n) is not int or not 0 <= n <= MOST_TOKENS for n in counts)):
             return False
+        reply = (at, fresh, read, max(write, hour), hour, output)
         if key is None:
-            key = (at, counts)  # a copy of the line gets the same one
-        _join(found, (key, model), (at, fresh, read, max(0, write - hour), hour, output))
+            key = reply[:4] + reply[5:]  # a copy of the line gets the same one, marked or not
+        _join(found, (key, model), reply)
     return True
 
 
@@ -312,8 +321,8 @@ def _per_day(replies: _Replies) -> tuple[list[DayUsage], bool]:
     """Rows for the archive, and whether replies were left out for an impossible date."""
     today, left_out = local_day(time.time()), False
     rows: dict[tuple[str, str, int], tuple[Tokens, int]] = {}
-    for (_, model), (at, *counts) in _advisors_joined(replies):
-        tokens = Tokens(*counts)
+    for (_, model), (at, fresh, read, write, hour, output) in _advisors_joined(replies):
+        tokens = Tokens(fresh, read, write - hour, hour, output)
         if model in ("", SYNTHETIC) or not model.isprintable() or not tokens.total:
             continue
         try:

@@ -15,9 +15,10 @@ function tokens(count) {
     return Math.round(count).toString();
 }
 
-// 1,234,567 in the user's own locale
+// 1,234,567 in the user's own locale. The "C" locale of a system without one has no separators.
 function exact(count, locale) {
-    return Number(count).toLocaleString(locale || Qt.locale(), "f", 0);
+    const own = locale || Qt.locale();
+    return Number(count).toLocaleString(own.name === "C" ? Qt.locale("en_US") : own, "f", 0);
 }
 
 // A cost object from the contract. A partial cost is a lower bound, so it is rounded down.
