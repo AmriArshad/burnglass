@@ -20,6 +20,10 @@ TestCase {
 
     readonly property var english: Qt.locale("en_GB")
 
+    function init() {
+        failOnWarning(/./);
+    }
+
     Component {
         id: sectionMaker
         HistorySection {
@@ -268,9 +272,9 @@ TestCase {
     function test_every_pixel_names_the_step_under_it() {
         const section = make(makeHistory("2026-01-15", 365, varied), { period: "365d" });
         const graph = graphOf(section);
-        for (let x = 0; x < graph.width; x++) {
-            graph.markAt(x + 0.5);
-            verify(x + 0.5 >= graph.edge(graph.marked) && x + 0.5 < graph.edge(graph.marked + 1), x);
+        for (let x = 0; x < graph.width; x += 0.25) {
+            graph.markAt(x);
+            verify(x >= graph.edge(graph.marked) && x < graph.edge(graph.marked + 1), x);
         }
     }
 
