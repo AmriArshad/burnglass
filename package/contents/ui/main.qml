@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 pragma ComponentBehavior: Bound
 // Wiring only: the backend, the panel view and the drop-down.
 import QtQuick

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Git runs this before every push. If a check fails, nothing is pushed.
 # Unfinished work that only needs saving goes to a branch that starts with wip/. Only the scan for personal data runs there:
 # what reaches GitHub once is hard to take back, and this repo becomes public.

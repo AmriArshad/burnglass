@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs the QML tests. Called by scripts/check.sh inside the container.
 set -euo pipefail
 cd "$(dirname "$0")"

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Looks for personal data in the files, in every commit up to HEAD, and in commit messages.
 
 It prints where a match is and what kind it is, never the match itself. To allow a harmless

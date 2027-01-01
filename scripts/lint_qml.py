@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Runs qmllint on the package. Every warning fails, except one that Plasma causes.
 
 Plasma puts i18n() and its family into each widget at run time, where qmllint cannot see them.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs inside the container: starts Plasma on a virtual screen with only our widget in the
 # panel, and saves a screenshot to /out. Called by scripts/screenshot.sh, which sets the
 # variables. The repo is mounted read-only at /src.
@@ -40,7 +41,7 @@ wait_for() { # seconds, text, command...
 }
 
 # A real install, as a user does it.
-kpackagetool6 --type Plasma/Applet --install /src/package >"$log" 2>&1 || fail "the widget did not install"
+/src/install.sh >"$log" 2>&1 || fail "the widget did not install"
 
 case $THEME in
     light) scheme=BreezeLight look=org.kde.breeze.desktop ;;
