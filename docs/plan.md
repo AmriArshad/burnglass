@@ -151,7 +151,7 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 **Group D, side by side after C**
 
 - [ ] 9. **Sign-in and first run.** The guided path from a new install to the first reading.
-- [ ] 10. **T3 Code import.** Needs 6.
+- [x] 10. **T3 Code import.** Needs 6.
 - [ ] 11. **Settings.** What the panel shows, how often to read, and the import.
 
 **Group E, last**
