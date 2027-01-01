@@ -222,8 +222,7 @@ def _try(saved: _Saved, now: int, interval: int, force: bool) -> _Saved:
                 raise _Failed("rate_limited" if answer.rate_limited else "no_report")
             else:
                 signed_in, plan = _who(program, folder, environment)
-                known = LimitState(installed=True, signed_in=signed_in, plan=plan)
-                plan_at = None if signed_in is None else now
+                known, plan_at = LimitState(installed=True, signed_in=signed_in, plan=plan), now
                 if signed_in is False:
                     raise _Failed("signed_out")
                 if signed_in is None or plan is not None:

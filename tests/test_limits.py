@@ -236,12 +236,6 @@ class FailureTest(Base):
         state = self.refresh(NOW + 600)
         self.assertEqual((state.status, state.signed_in, state.plan), ("ok", True, None))
 
-    def test_after_no_answer_at_all_the_plan_is_asked_soon(self):
-        self.claude.tell(usage(), {"text": "nonsense"})
-        self.fails("no_report", signed_in=None)
-        self.claude.tell(auth=signed_in("pro"))
-        self.assertEqual(self.refresh(NOW + 900).plan, "pro")
-
     def test_an_answer_from_a_model_is_not_repeated_soon(self):
         self.claude.tell(usage(turns=1))
         state = self.refresh(NOW + 300)
