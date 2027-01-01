@@ -236,6 +236,12 @@ class FailureTest(Base):
         state = self.refresh(NOW + 600)
         self.assertEqual((state.status, state.signed_in, state.plan), ("ok", True, None))
 
+    def test_after_no_answer_at_all_the_plan_is_asked_soon(self):
+        self.claude.tell(usage(), {"text": "nonsense"})
+        self.fails("no_report", signed_in=None)
+        self.claude.tell(auth=signed_in("pro"))
+        self.assertEqual(self.refresh(NOW + 900).plan, "pro")
+
     def test_an_answer_from_a_model_is_not_repeated_soon(self):
         self.claude.tell(usage(turns=1))
         state = self.refresh(NOW + 300)
@@ -495,6 +501,21 @@ class SignInTest(Base):
         self.assertEqual(self.asked(NOW + 600, force=True), ["usage", "status"])
         self.assertEqual(self.asked(NOW + 86_000), ["usage"])
         self.assertEqual(self.asked(NOW + 87_000), ["usage", "status"])
+
+    def test_no_answer_about_the_plan_is_asked_again(self):
+        """Once as the first question, and once with another plan name known from before."""
+        for known in (False, True):
+            with self.subTest(known=known):
+                start = NOW + 100_000 * known
+                if known:
+                    self.claude.tell(auth=signed_in("pro"))
+                    self.refresh(start - 300, force=True)
+                self.claude.tell(auth={"text": "nonsense"})
+                self.assertEqual(self.asked(start, force=True), ["usage", "status"])
+                self.claude.tell(auth=signed_in("max"))
+                self.assertEqual(self.asked(start + 300), ["usage", "status"])
+                self.assertEqual(self.last.plan, "max")
+                self.assertEqual(self.asked(start + 600), ["usage"])
 
     def test_no_status_after_a_failure(self):
         for story in (usage({"rate_limits": None}), {"text": "", "code": 1}, {"sleep": 60}):
