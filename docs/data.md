@@ -257,13 +257,13 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | File in `package/contents/ui/` | Owner |
 | - | - |
 | `main.qml`, `shared/`, `popup/PopupView.qml` | feature 1; feature 7 may change the drop-down's frame |
-| `panel/PanelView.qml` | feature 4 |
+| `panel/` | feature 4 |
 | `popup/LimitsSection.qml`, `TotalsSection.qml`, `ModelsSection.qml` | feature 7 |
 | `popup/HistorySection.qml` | feature 8 |
 | `popup/SetupView.qml` | feature 9 |
 | `config/ConfigGeneral.qml`, `../config/main.xml` | feature 11 |
 
-Each view gets `required property Backend backend` and reads:
+The drop-down's views get `required property Backend backend`. The panel view and the tooltip get their words from `panel/PanelSummary.qml`, which `main.qml` makes. Both read:
 
 - `backend.reply`: the newest document, `null` until the first one
 - `backend.history`: the `history` part. `null` until it has loaded, and also when it is not known; `backend.historyLoaded` tells the two apart
@@ -274,4 +274,4 @@ Each view gets `required property Backend backend` and reads:
 
 **Text from outside.** Model names, scope names and labels come from Claude Code's files and server. Every `Text` or label that shows them must set `textFormat: Text.PlainText`, or QML may treat them as markup.
 
-`shared/Format.js` turns numbers and times into words. `shared/Mocha.qml` has the drop-down's colours, their meaning and the spacing; the panel must use `Kirigami.Theme` instead. The hidden setting `sampleState` turns on sample data.
+`shared/Format.js` turns numbers and times into words. `shared/Mocha.qml` has the drop-down's colours, their meaning and the spacing; the panel must use `Kirigami.Theme` instead. [design.md](design.md) says how screens look, and which shared parts to use. The hidden setting `sampleState` turns on sample data.
