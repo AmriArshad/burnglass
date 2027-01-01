@@ -5,6 +5,9 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# Turns on .githooks/pre-push, also where Claude Code's settings did not.
+[[ $(git config core.hooksPath) = .githooks ]] || git config core.hooksPath .githooks
+
 engine=${BURNGLASS_ENGINE:-docker}
 image=${BURNGLASS_IMAGE:-burnglass-plasma:26.10}
 quick=0

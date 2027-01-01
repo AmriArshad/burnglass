@@ -1,0 +1,38 @@
+#!/bin/bash
+# Git runs this before every push. If a check fails, nothing is pushed.
+# Unfinished work that only needs saving goes to a branch that starts with wip/. Only the scan for personal data runs there:
+# what reaches GitHub once is hard to take back, and this repo becomes public.
+set -uo pipefail
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+head=$(git rev-parse HEAD)
+
+check=()
+while read -r _ sha remote_ref _; do
+    [[ $sha =~ ^0+$ ]] && continue                      # deletes a branch
+    if [[ $(git rev-parse "$sha^{commit}") != "$head" ]]; then
+        echo "pre-push: the checks run on the files in this folder. Check out what you push to ${remote_ref#refs/heads/} first." >&2
+        exit 1
+    fi
+    if [[ $remote_ref != refs/heads/wip/* ]]; then
+        check=(scripts/check.sh --quick)
+    elif [[ ${#check[@]} = 0 ]]; then
+        check=(python3 scripts/scan_personal.py)
+    fi
+done
+[[ ${#check[@]} -gt 0 ]] || exit 0
+
+if ! git diff --quiet HEAD --; then
+    echo "pre-push: some changes are not committed, so the checks would not see what you push. Commit or stash them:" >&2
+    git diff --stat HEAD >&2
+    exit 1
+fi
+new=$(git ls-files --others --exclude-standard | head -5)
+[[ -z $new ]] || printf 'pre-push: these files are not in git. Does the push need them?\n%s\n' "$new" >&2
+
+# Git points some variables at this repo. A test that makes a repo of its own must not see them.
+unset $(git rev-parse --local-env-vars)
+if ! "${check[@]}" >&2 < /dev/null; then
+    echo "pre-push: nothing was pushed. Fix the above, or save unfinished work with: git push origin HEAD:wip/NAME" >&2
+    exit 1
+fi

@@ -77,6 +77,7 @@ def run(args: argparse.Namespace) -> dict:
         if args.command == "import-t3":
             imported = _attempt("import", command_problems,
                                 partial(t3import.import_history, args.path), None)
+            command_problems += (imported or {}).pop("problems", [])
         state = None
         if args.command == "limits":
             refresh = partial(limits.refresh, now, args.interval, args.opened, args.force)
