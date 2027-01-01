@@ -63,6 +63,7 @@ TestCase {
         return JSON.stringify(Object.assign({
             contract: 1, sample: null, generated_at: 1000, setup: setup, command_problems: [],
             problems: code ? [{ source: "limits", code: code, message: "Message of " + code + "." }] : [],
+            claude: { installed: true, signed_in: setup === "signed_out" ? false : code === "claude_failed" ? null : true },
             limits: Object.assign({ status: code ? "failed" : "ok", read_at: null, next_try_at: null, meters: [] }, limits)
         }, more));
     }
@@ -111,6 +112,8 @@ TestCase {
                 main: "", again: "", step: 2 },
             { tag: "no answer", state: ["first_run", "claude_timeout"], title: "No reading yet",
                 main: "Try again", again: "", step: 2, text: "Message of claude_timeout." },
+            { tag: "no answer, sign-in not known", state: ["first_run", "claude_failed"], title: "No reading yet",
+                main: "Try again", again: "", step: -1, text: "Message of claude_failed." },
             { tag: "no plan", state: ["first_run", "", { status: "no_plan" }], title: "No plan limits",
                 main: "", again: "", step: -1, text: "tokens are still counted" }
         ];
@@ -198,6 +201,17 @@ TestCase {
         verify(!scene.view.explains);
         compare(textOf(scene, "title"), "Signed in");
         verify(!part(scene, "steps").visible);
+
+        // Opening the drop-down reads again. That is no news.
+        wait(20);
+        scene.backend.opened();
+        compare(textOf(scene, "title"), "Signed in");
+        verify(textOf(scene, "text").startsWith("That was all"));
+        for (const command of scene.backend.running) {
+            scene.backend.finish(command, 0, answer("ready", "", { meters: [meter] }));
+        }
+        wait(20);
+        verify(textOf(scene, "text").startsWith("That was all"));
 
         // Signed out much later: a new story
         scene.backend.finish("limits", 0, answer("signed_out", "signed_out", { meters: [meter] }));

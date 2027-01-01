@@ -30,7 +30,7 @@ Item {
         if (backend.running.includes("sign-in")) {
             return "signing_in";
         }
-        if (signIn === "done" && reading) {
+        if (signIn === "done" && reading && !welcomed) {
             return "checking";
         }
         if (reply.setup === "claude_missing") {
@@ -130,10 +130,13 @@ Item {
     readonly property bool alone: reply !== null && reply.limits.meters.length === 0
     readonly property int step: ({ missing: 0, old: 0, signed_out: 1, signing_in: 1, no_terminal: 1 })[phase] ?? 2
 
+    // Before the first answer nobody knows whether Claude Code is there and signed in.
+    readonly property bool stepKnown: step < 2 || signIn === "done" || reply !== null && reply.claude.signed_in === true
+
     // The user asked, and the answer was the same as before: say so, or the button seems dead.
     property bool checking: false
     property bool checkedAgain: false
-    property bool welcomed: false
+    property bool welcomed: false  // the sign-in led to a first reading
 
     function check() {
         checking = true;
@@ -151,17 +154,18 @@ Item {
         if (phase !== "signing_in" && phase !== "checking") {
             checkedAgain = false;
         }
+        // Not here, because the phase itself depends on what they change
         if (phase === "welcome") {
-            welcomed = true;
+            Qt.callLater(() => welcomed = signIn === "done");
         } else if (welcomed) {
             // Signed out again later. The old sign-in has nothing to do with that.
-            welcomed = false;
-            Qt.callLater(setup.forget);  // not here: the phase itself depends on it
+            Qt.callLater(setup.forget);
         }
     }
     function forget() {
         backend.signInResult = null;
         checkedAgain = false;
+        welcomed = false;
     }
     // What a sign-in led to is news once. The command to type stays.
     Connections {
@@ -275,7 +279,7 @@ Item {
         // The three steps. Full is done, a frame is now, dim comes later.
         RowLayout {
             objectName: "steps"
-            visible: setup.alone && setup.phase !== "no_plan"
+            visible: setup.alone && setup.stepKnown && setup.phase !== "no_plan"
             spacing: 2 * Mocha.gap
             Accessible.role: Accessible.StaticText
             Accessible.name: i18n("Step %1 of 3", setup.step + 1)
