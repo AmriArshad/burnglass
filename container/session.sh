@@ -105,6 +105,12 @@ floating=0
 thickness=$HEIGHT
 EOF
 
+# Writes down which of its commands the widget runs.
+mkdir -p /tmp/bin
+printf '#!/bin/sh\necho "$2" >>/out/commands\nexec /usr/bin/python3 "$@"\n' >/tmp/bin/python3
+chmod +x /tmp/bin/python3
+export PATH=/tmp/bin:$PATH
+
 export DISPLAY=:99
 Xvfb :99 -screen 0 "${SCREEN}x24" -nolisten tcp >>"$log" 2>&1 &
 wait_for 10 "the virtual screen" xdpyinfo
@@ -178,6 +184,10 @@ if [ "$VIEW" != panel ]; then
     box=$(changed /tmp/before.png /tmp/now.png)
     [[ $box =~ ^[0-9]{2,}x[0-9]{2,}\+[0-9]+\+[0-9]+$ ]] || fail "nothing opened for --view $VIEW"
     echo "session: $VIEW is at $box" >>"$log"
+fi
+# Without it the drop-down says "Loading" for ever, and looks finished to everything else here.
+if [ "$VIEW" = popup ]; then
+    grep -qx history /out/commands || fail "the drop-down opened, but never asked for the history"
 fi
 
 # Extra steps, separated by ";", with places counted from the corner of what opened:

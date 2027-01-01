@@ -1,4 +1,4 @@
-"""The wiring of the settings in main.qml, which runs only inside Plasma and so has no QML test."""
+"""The wiring of the settings and the tooltip in main.qml, which runs only inside Plasma and so has no QML test."""
 
 import re
 import unittest
@@ -21,6 +21,11 @@ class Settings(unittest.TestCase):
         main = (CONTENTS / "ui/main.qml").read_text(encoding="utf-8")
         found = dict(re.findall(r"^\s*(\w+): (Plasmoid\.configuration\..*?)\s*$", main, re.M))
         self.assertEqual(found, WIRES)
+
+    def test_the_tooltip_has_the_title_and_the_details(self):
+        main = (CONTENTS / "ui/main.qml").read_text(encoding="utf-8")
+        found = dict(re.findall(r"^\s*(toolTip\w+Text): (.*?)\s*$", main, re.M))
+        self.assertEqual(found, {"toolTipMainText": "panelSummary.title", "toolTipSubText": "panelSummary.tooltip"})
 
     def test_defaults(self):
         space = "{http://www.kde.org/standards/kcfg/1.0}"
