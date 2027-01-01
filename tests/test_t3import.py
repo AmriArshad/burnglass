@@ -12,7 +12,7 @@ from tests.support import backend  # noqa: F401
 from tests.support.log_tree import BIG, SECRET, SMALL, assistant, build
 from tests.support.t3_cache import Cache, reply
 from burnglass import archive, cli, t3import, tokens
-from burnglass.contract import BurnglassError, DayUsage, Tokens, prompt_band
+from burnglass.contract import BurnglassError, DayUsage, Reply, Tokens, prompt_band
 
 NOON = datetime(2026, 3, 10, 12, 0, tzinfo=timezone.utc)
 AT = NOON.timestamp() * 1000
@@ -177,6 +177,62 @@ class OverlapTest(Case):
         self.assertEqual([(row.model, row.tokens.output) for row in archive.daily()], [(OPUS, 5)])
 
 
+class OneHourMarkTest(Case):
+    """T3 Code keeps old rows that do not say which cache writes were for an hour."""
+
+    def copies(self, key):
+        marked = reply(AT, 5, key, fresh=10, read=30_000, write=60_000, hour=60_000)
+        return marked, marked | {"hour": 0}
+
+    def check(self, *logs):
+        """The logs hold copies of one reply. In band 0 only when the write counts once."""
+        right = [DayUsage(DAY, OPUS, Tokens(10, 30_000, 0, 60_000, 5), 1)]
+        os.environ["XDG_DATA_HOME"] = tempfile.mkdtemp(dir=self.home)
+        cache = Cache()
+        for number, rows in enumerate(logs):
+            cache.files[f"/made-up/{number}"] = cache.entry([cache.row(x) for x in rows])
+        t3import.import_history(cache.write(self.file))
+        self.assertEqual(archive.daily(), right)
+
+    def test_copies_in_one_file(self):
+        for key in ("msg:req", None, "msg:req:advisor:0"):
+            marked, unmarked = self.copies(key)
+            for logs in ([marked], [unmarked]), ([unmarked], [marked]), ([marked, unmarked],):
+                with self.subTest(key=key, logs=logs):
+                    self.check(*logs)
+
+    def test_copies_in_the_base_and_its_changes(self):
+        for first, second in (self.copies("a"), self.copies("a")[::-1]):
+            self.cache(second).write(self.home / "cache.json.changes")
+            self.check([first])
+
+    def test_copies_in_files_of_two_versions(self):
+        folder = self.home / ".t3/userdata"
+        folder.mkdir(parents=True)
+        marked, unmarked = self.copies("a")
+        self.cache(marked).write(folder / "usage-scan-cache-v23.json")
+        self.cache(unmarked, version=18).write(folder / "usage-scan-cache-v18.json")
+        t3import.import_history(None)
+        self.assertEqual(archive.daily(), [
+            DayUsage(DAY, OPUS, Tokens(10, 30_000, 0, 60_000, 5), 1)])
+
+    def test_calls_of_an_advisor_are_split_after_they_are_joined(self):
+        def call(number, write, hour):
+            return reply(AT, 1, f"a:advisor:{number}", write=write, hour=hour)
+        self.load(call(0, 50, 0), call(0, 50, 20), call(1, 7, 7), call(2, 9, 0))
+        self.assertEqual(archive.daily(), [
+            DayUsage(DAY, OPUS, Tokens(0, 0, 39, 27, 3), 1)])
+
+    def test_own_logs_are_not_replaced(self):
+        marked, unmarked = self.copies("a")
+        own = Reply("aa", DAY, OPUS, Tokens(10, 30_000, 0, 60_000, 5))
+        archive.add((own,), {})
+        cache = self.cache(unmarked)
+        cache.files["/made-up/fork.jsonl"] = cache.entry([cache.row(marked)])
+        self.assertEqual(t3import.import_history(cache.write(self.file))["days_added"], 0)
+        self.assertEqual(archive.daily(), [DayUsage(DAY, OPUS, own.tokens, 1)])
+
+
 class ChangesTest(Case):
     def setUp(self):
         super().setUp()
@@ -230,6 +286,15 @@ class UsualPlaceTest(Case):
         os.environ["T3CODE_HOME"] = str(self.home / "nothing")
         with self.assertRaises(BurnglassError):
             self.usual()
+
+    def test_linked_files_and_folders(self):
+        self.cache(reply(AT, 1)).write(self.file)
+        link = self.home / "link.json"
+        link.symlink_to(self.file)
+        self.assertEqual(t3import.import_history(link)["first_day"], DAY)
+        (self.folder("real") / "usage-scan-cache-v23.json").symlink_to(self.file)
+        (self.home / ".t3").symlink_to(self.home / "real")
+        self.assertEqual(self.usual(), DAY)
 
     def test_nothing_there(self):
         for make in ((self.home / ".t3").touch, (self.home / ".t3").unlink, lambda: self.folder(".t3"), lambda: (
@@ -400,9 +465,23 @@ class PiecesTest(Case):
         self.file.write_text('{"a":"' + "x" * 200_000)
         with mock.patch.object(t3import, "LONGEST_VALUE", 1000), \
                 mock.patch.object(t3import, "CHUNK", 100), open(self.file, "rb") as file:
-            with self.assertRaises(t3import._Broken):
+            with self.assertRaises(BurnglassError) as caught:
                 t3import._read(file)
+            self.assertEqual(caught.exception.problem.code, "import_too_large")
             self.assertLess(file.tell(), 50_000)
+
+    def test_the_longest_value_is_exact(self):
+        with mock.patch.object(t3import, "LONGEST_VALUE", 1000), \
+                mock.patch.object(t3import, "CHUNK", 100):
+            for length, fits in ((990, True), (1010, False)):
+                self.file.write_text(json.dumps("x" * length) + " " * 500)
+                with open(self.file, "rb") as file:
+                    text = t3import._Json(file)
+                    if fits:
+                        self.assertEqual(len(text.value()), length)
+                    else:
+                        self.assertRaises(BurnglassError, text.value)
+                    text.detach()
 
     def test_a_number_goes_on_in_the_next_piece(self):
         self.file.write_text("123,")
