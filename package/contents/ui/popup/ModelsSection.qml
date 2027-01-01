@@ -32,6 +32,9 @@ GridLayout {
         return byCost ? list.sort((a, b) => (b.share ?? -1) - (a.share ?? -1)) : list;
     }
 
+    // The bars go first when a large font needs the room.
+    readonly property bool bars: width >= 20 * Mocha.textSize
+
     visible: models.length > 0
     columns: 5
     columnSpacing: Mocha.gap + Kirigami.Units.smallSpacing
@@ -69,7 +72,7 @@ GridLayout {
     Heading {
         Layout.column: 1
         Layout.columnSpan: 2
-        text: !section.byCost ? i18n("Share of tokens")
+        text: !section.bars ? i18n("Share") : !section.byCost ? i18n("Share of tokens")
             : section.totals && section.totals.cost.partial ? i18n("Share of known cost") : i18n("Share of cost")
     }
     Heading {
@@ -111,6 +114,7 @@ GridLayout {
             required property int index
             Layout.row: index + 1
             Layout.column: 1
+            visible: section.bars
             Layout.fillWidth: true
             Layout.minimumWidth: Kirigami.Units.gridUnit * 3
             Layout.preferredWidth: Kirigami.Units.gridUnit * 5

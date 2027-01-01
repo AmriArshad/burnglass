@@ -30,6 +30,20 @@ ColumnLayout {
     Accessible.role: Accessible.Grouping
     Accessible.name: i18n("Totals")
 
+    // As many columns as fit. With a large font the last ones move to a second line.
+    component Totals: GridLayout {
+        id: grid
+        property int most: 5
+        readonly property var cells: visibleChildren.filter(item => item instanceof Total)
+        readonly property real together: cells.reduce((sum, item) => sum + item.implicitWidth + columnSpacing, -columnSpacing)
+        readonly property real widest: Math.max(1, ...cells.map(item => item.implicitWidth))
+
+        visible: !section.empty
+        Layout.fillWidth: true
+        columns: together <= width ? most : Math.max(1, Math.min(3, Math.floor((width + columnSpacing) / (widest + columnSpacing))))
+        columnSpacing: Kirigami.Units.smallSpacing
+        rowSpacing: Mocha.gap
+    }
     component Total: ColumnLayout {
         id: total
         property string label
@@ -69,10 +83,6 @@ ColumnLayout {
             color: Mocha.text
         }
     }
-    component Filler: Item {
-        Layout.fillWidth: true
-    }
-
     Text {
         visible: section.empty
         Layout.fillWidth: true
@@ -82,29 +92,23 @@ ColumnLayout {
         wrapMode: Text.WordWrap
     }
 
-    RowLayout {
-        visible: !section.empty
-        spacing: Kirigami.Units.smallSpacing
-
+    Totals {
+        id: typeTotals
         Repeater {
             id: columns
             model: section.types
-            RowLayout {
-                id: column
+            Total {
                 required property var modelData
                 readonly property real count: section.totals
                     ? modelData.parts.reduce((sum, part) => sum + section.totals.tokens[part], 0) : 0
-                spacing: 0
-                Total {
-                    label: column.modelData.label
-                    number: Format.tokens(column.count)
-                    spokenNumber: i18n("%1 tokens", Format.exact(column.count))
-                    swatches: column.modelData.parts
-                }
-                Filler {}
+                label: modelData.label
+                number: Format.tokens(count)
+                spokenNumber: i18n("%1 tokens", Format.exact(count))
+                swatches: modelData.parts
             }
         }
         Total {
+            Layout.fillWidth: false
             label: i18n("Replies")
             number: section.totals ? Format.exact(section.totals.replies) : ""
         }
@@ -145,15 +149,14 @@ ColumnLayout {
         }
     }
 
-    RowLayout {
+    Totals {
         id: figures
-        visible: !section.empty
-        Layout.topMargin: Kirigami.Units.smallSpacing
-        spacing: 2 * Mocha.gap
-
         // The second number stands below the third type, when there is room.
         readonly property Item third: columns.count > 2 ? columns.itemAt(2) : null
-        readonly property real half: third ? third.x - spacing : 0
+        readonly property real half: third && typeTotals.columns === 5 ? third.x - columnSpacing : 0
+        most: 2
+        columnSpacing: 2 * Mocha.gap
+        Layout.topMargin: Kirigami.Units.smallSpacing
 
         // The heading of the history has the one, so this has the other.
         Total {
@@ -176,7 +179,6 @@ ColumnLayout {
             label: i18n("Estimated cache savings")
             number: visible ? Format.money(section.totals.cost.cache_savings_usd) : ""
         }
-        Filler {}
     }
     Text {
         visible: !section.empty && section.totals !== null && section.totals.cost.partial

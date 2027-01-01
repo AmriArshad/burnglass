@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 // The drop-down's frame: heading, what is wrong, the sections in order, and one quiet line.
 // Each section is its own file. A section gets the backend and sets its own height.
 import QtQuick
-import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import QtQuick.Templates as T
 import org.kde.kirigami as Kirigami
 import "../shared"
 
@@ -37,6 +37,7 @@ Rectangle {
     Layout.minimumWidth: Kirigami.Units.gridUnit * 22
     Layout.minimumHeight: Kirigami.Units.gridUnit * 12
     Layout.preferredWidth: Kirigami.Units.gridUnit * 28
+        + Math.max(0, Mocha.textSize * 36 - Kirigami.Units.gridUnit * 28)  // room for a large font
     Layout.preferredHeight: Math.min(content.implicitHeight + 2 * Mocha.margin, Kirigami.Units.gridUnit * 42)
 
     focus: true
@@ -102,15 +103,16 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
 
-        Controls.ScrollBar.vertical: Controls.ScrollBar {
+        // Without the desktop's style, which is round and covers the content.
+        T.ScrollBar.vertical: T.ScrollBar {
             id: bar
-            policy: flick.interactive ? Controls.ScrollBar.AlwaysOn : Controls.ScrollBar.AlwaysOff
+            visible: flick.interactive
+            width: Mocha.margin
             padding: Math.floor((Mocha.margin - 6) / 2)
+            minimumSize: 0.1
             contentItem: Rectangle {
-                implicitWidth: 6
                 color: bar.hovered || bar.pressed ? Mocha.overlay1 : Mocha.surface2
             }
-            background: null
         }
 
         ColumnLayout {
@@ -118,12 +120,19 @@ Rectangle {
             width: flick.width - Mocha.margin
             spacing: Mocha.gap
 
-            RowLayout {
+            GridLayout {
+                id: heading
+                // The age gets a line of its own before any of it is cut.
+                readonly property bool oneLine: title.implicitWidth + age.implicitWidth + 2 * Mocha.gap
+                    + (sample.visible ? sample.implicitWidth : 0) <= width
                 Layout.fillWidth: true
-                spacing: Mocha.gap
+                columnSpacing: Mocha.gap
+                rowSpacing: 0
 
                 Text {
                     id: title
+                    Layout.row: 0
+                    Layout.column: 0
                     text: "Burnglass"
                     color: Mocha.accent
                     font.pixelSize: Mocha.titleSize
@@ -131,6 +140,9 @@ Rectangle {
                     Accessible.role: Accessible.Heading
                 }
                 Text {
+                    id: sample
+                    Layout.row: 0
+                    Layout.column: 1
                     Layout.alignment: Qt.AlignBaseline
                     visible: popup.reply !== null && popup.reply.sample !== null
                     text: i18n("Sample data")
@@ -138,10 +150,15 @@ Rectangle {
                     font.pixelSize: Mocha.smallSize
                 }
                 Text {
+                    id: age
                     objectName: "age"
+                    Layout.row: heading.oneLine ? 0 : 1
+                    Layout.column: heading.oneLine ? 2 : 0
+                    Layout.columnSpan: heading.oneLine ? 1 : 3
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignBaseline
-                    horizontalAlignment: Text.AlignRight
+                    visible: text !== ""
+                    horizontalAlignment: heading.oneLine ? Text.AlignRight : Text.AlignLeft
                     text: !popup.reply || popup.reply.limits.read_at === null ? ""
                         : popup.stale ? i18n("Old reading: %1", Format.age(popup.reply.limits.read_at, popup.backend.now))
                         : Format.age(popup.reply.limits.read_at, popup.backend.now)
@@ -185,9 +202,13 @@ Rectangle {
                 visible: popup.canRetry
                 Layout.leftMargin: -padding
                 Layout.topMargin: -padding
-                enabled: !popup.backend.running.includes("limits")
-                text: enabled ? i18n("Read the limits again") : i18n("Reading the limits…")
-                onClicked: popup.backend.checkLimitsNow()
+                busy: popup.backend.running.includes("limits")
+                text: busy ? i18n("Reading the limits…") : i18n("Read the limits again")
+                onClicked: {
+                    if (!busy) {
+                        popup.backend.checkLimitsNow();
+                    }
+                }
             }
 
             Separator {

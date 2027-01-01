@@ -7,6 +7,9 @@ import "../shared"
 Controls.AbstractButton {
     id: button
 
+    // The work has started: stays where it is and keeps the focus, but is no link now.
+    property bool busy: false
+
     padding: Kirigami.Units.smallSpacing
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
@@ -16,10 +19,10 @@ Controls.AbstractButton {
 
     contentItem: Text {
         text: button.text
-        color: !button.enabled ? Mocha.subtext0 : button.hovered || button.down ? Mocha.text : Mocha.accent
+        color: button.busy ? Mocha.subtext0 : button.hovered || button.down ? Mocha.text : Mocha.accent
         font.pixelSize: Mocha.smallSize
         font.bold: true
-        font.underline: button.enabled
+        font.underline: !button.busy
     }
     background: Rectangle {
         color: "transparent"
@@ -27,6 +30,6 @@ Controls.AbstractButton {
         border.color: Mocha.accent
     }
     HoverHandler {
-        cursorShape: button.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+        cursorShape: !button.busy ? Qt.PointingHandCursor : Qt.ArrowCursor
     }
 }

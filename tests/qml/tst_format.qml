@@ -29,6 +29,21 @@ TestCase {
         compare(cost(0.29, true), "≥$0.29");
         compare(cost(1999.9, true), "≥$1,999");
         compare(cost(1234.5, false), "$1,235");
+        compare(Format.money(3290.76), "$3,291");
+        compare(Format.money(-2.5), "\u2212$2.50");
+    }
+
+    function test_clock_and_date() {
+        const at = (day, hour) => new Date(2027, 0, day, hour).getTime() / 1000;
+        const time = seconds => new Date(seconds * 1000).toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
+        const named = (seconds, format) => new Date(seconds * 1000).toLocaleDateString(Qt.locale(), format) + " " + time(seconds);
+        const now = at(14, 23);
+        compare(Format.clock(at(14, 1), now), time(at(14, 1)));
+        compare(Format.clock(at(15, 1), now), named(at(15, 1), "ddd"));
+        compare(Format.clock(at(20, 1), now), named(at(20, 1), "ddd"));
+        // The same weekday as today would be misleading.
+        compare(Format.clock(at(21, 1), now), named(at(21, 1), "d MMM"));
+        compare(Format.date("2027-01-02"), new Date(2027, 0, 2).toLocaleDateString(Qt.locale(), "d MMM yyyy"));
     }
 
     function test_percent() {

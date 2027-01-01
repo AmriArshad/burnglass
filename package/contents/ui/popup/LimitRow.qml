@@ -38,13 +38,17 @@ Item {
         visible: row.hero
         text: row.percentText
         size: Mocha.heroSize
+        fit: row.width
         weight: Font.Black
         color: !row.known ? Mocha.unknown : row.old ? Mocha.oldText : Mocha.text
     }
     Text {
+        id: used
+        // Beside the big number, or below it when a large font leaves no room
+        readonly property bool below: big.width + Mocha.gap + implicitWidth > row.width
         visible: row.hero && text !== ""
-        x: big.width + Mocha.gap
-        y: big.height - baselineOffset
+        x: below ? 0 : big.width + Mocha.gap
+        y: below ? big.height + Mocha.gap : big.height - baselineOffset
         width: row.width - x
         text: row.word
         color: row.alert ? Mocha.text : Mocha.subtext0
@@ -56,7 +60,7 @@ Item {
 
     Text {
         id: name
-        y: row.hero ? big.height + Math.round(1.5 * Mocha.gap) : 0
+        y: !row.hero ? 0 : used.visible && used.below ? used.y + used.height : big.height + Math.round(1.5 * Mocha.gap)
         width: Math.min(implicitWidth, row.width - row.numberRoom
             - (row.stacked ? 0 : reset.implicitWidth + 2 * Mocha.gap))
         text: row.alert ? row.meter.label + "!" : row.meter.label
@@ -72,9 +76,9 @@ Item {
         id: reset
         x: row.stacked ? 0 : row.width - row.numberRoom - width
         y: row.stacked ? name.y + name.height : name.y + name.baselineOffset - baselineOffset
-        width: Math.min(implicitWidth, row.width - row.numberRoom)
+        width: row.stacked ? row.width : implicitWidth
         text: row.resetText
-        elide: Text.ElideRight
+        wrapMode: Text.WordWrap
         color: Mocha.subtext0
         font.pixelSize: Mocha.smallSize
         Accessible.ignored: true
