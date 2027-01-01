@@ -185,8 +185,10 @@ ColumnLayout {
         visible: !section.empty && section.totals !== null && section.totals.cost.partial
             && section.totals.cost.usd !== null
         Layout.fillWidth: true
-        text: section.totals ? i18n("The cost leaves out %1 tokens that have no price.",
-            Format.tokens(section.totals.cost.unpriced_tokens)) : ""
+        readonly property string count: section.totals ? Format.tokens(section.totals.cost.unpriced_tokens) : ""
+        text: !section.totals ? "" : section.totals.cost.cache_savings_usd === null
+            ? i18n("The cost leaves out %1 tokens that have no price.", count)
+            : i18n("The cost and the savings leave out %1 tokens that have no price.", count)
         color: Mocha.subtext0
         font.pixelSize: Mocha.smallSize
         wrapMode: Text.WordWrap
