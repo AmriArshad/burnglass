@@ -2,11 +2,9 @@
 
 A KDE Plasma 6 panel widget that shows how much of your Claude limits you have used. One click opens your token history. The name is token **burn** plus an hour**glass** counting down to the next reset.
 
-![The drop-down, with made-up sample data](docs/screenshots/dropdown.png)
+![The panel with the open drop-down](docs/screenshots/overview.png)
 
-![The panel in its different states, with made-up sample data](docs/screenshots/panel-states.png)
-
-*All pictures show made-up sample data.*
+*All pictures on this page show made-up data.*
 
 > **Status:** new, and not yet tested on many computers. It was built and tested with Plasma 6.7 in a container. If something does not work, please open an [issue](https://github.com/AmriArshad/burnglass/issues).
 
@@ -17,6 +15,8 @@ A KDE Plasma 6 panel widget that shows how much of your Claude limits you have u
 - **How old each reading is.** An old reading turns grey and says its age.
 
 Claude Code deletes its session logs after 30 days by default. Burnglass keeps its own history, so the graph goes on growing.
+
+![The panel: normal, nearly used, used up, old reading, not signed in, first reading, no Claude Code, no plan limits, and no token count](docs/screenshots/panel-states.png)
 
 ## What you need
 
@@ -60,13 +60,17 @@ The installer needs no network. It puts the widget and its icon into your home f
 2. Search for Burnglass and drag it to the panel. If it is not in the list, close the list, wait a few seconds and open it again.
 3. Click the widget.
 
+![Burnglass in the widget list](docs/screenshots/widget-list.png)
+
 ## The first run
 
 The drop-down shows the next step, one at a time:
 
 1. **Claude Code is missing or too old:** a button opens the page that says how to install or update it.
-2. **Not signed in:** the "Sign in" button opens a terminal with `claude auth login`. This is Claude Code's own sign-in, and you finish it in your browser. You need this only once. If you already use Claude Code, you are probably signed in, and this step does not appear.
+2. **Not signed in:** the "Sign in" button opens a terminal with `claude auth login`. This is Claude Code's own sign-in, and you finish it in your browser. If no terminal opens, the drop-down shows the command, so that you can run it yourself. You need this only once. If you already use Claude Code, you are probably signed in, and this step does not appear.
 3. **The first reading:** the limits appear after a few seconds. If you have many Claude Code logs, the history can take a minute the first time.
+
+![The setup steps in the drop-down](docs/screenshots/setup.png)
 
 ## Update
 
@@ -146,7 +150,7 @@ The cost is an **estimate**: what the same tokens would cost on the Claude API a
 - **Only numbers are stored.** To count the tokens, Burnglass reads the logs, which also contain your conversations. It saves token counts, days, model names, and short codes (hashes) that stop a reply from counting twice. It never saves your prompts, Claude's replies or the names of your projects.
 - **Your history is one file**, `~/.local/share/burnglass/history.sqlite3`. Only your user can read it. Copy it to make a backup.
 
-**One small risk that remains.** Every few hours Claude Code renews your sign-in. Because Burnglass starts Claude Code often, it is often the one during which this happens. If Claude Code is cut off in exactly that moment, you can be signed out, and have to sign in again. That can happen when you log out or shut down, when Plasma restarts, or when the connection is lost or very slow. It can happen with any Claude Code session. To keep the risk small, Burnglass never stops a running `claude`. A longer time between readings makes it less likely.
+**One small risk that remains.** Every few hours Claude Code renews your sign-in. Because Burnglass starts Claude Code often, it is often the one during which this happens. If Claude Code is cut off in exactly that moment, you can be signed out, and have to sign in again. That can happen when you log out or shut down, or when the connection is lost or very slow. It can happen with any Claude Code session. To keep the risk small, Burnglass never stops a running `claude`, and a restart of Plasma's shell does not stop it either, as long as systemd runs your session, as on Arch Linux and most other systems. A longer time between readings makes it less likely.
 
 ## When something is wrong
 

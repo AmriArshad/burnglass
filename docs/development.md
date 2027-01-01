@@ -19,7 +19,7 @@ scripts/check.sh           # everything; needed before a merge
 scripts/check.sh --quick   # Python tests and the personal data scan; no container
 ```
 
-A missing tool is a failure, not a skip. `check.sh` also runs the widget in a real panel, and fails when its QML logs anything, `console.log` included.
+A missing tool is a failure, not a skip. The checks run in four lanes side by side, so the whole takes about a minute, and the output of a lane appears when the lane is done. At most two lanes start Plasma. `tests/test_check.py` makes sure that every step can still fail the script: add new steps there too. `check.sh` also runs the widget in a real panel, and fails when its QML logs anything, `console.log` included.
 
 - Python tests are in `tests/test_*.py`. `tests/support/log_tree.py` writes a made-up Claude Code folder and knows the right totals for it.
 - QML tests are in `tests/qml/tst_*.qml`.
