@@ -164,6 +164,8 @@ TestCase {
     function test_check_again_shows_that_it_did() {
         const scene = make("claude_missing", "claude_missing");
         const before = textOf(scene, "text");
+        wait(20);
+        const place = part(scene, "again").mapToItem(scene.view, 0, 0).y;
         press(scene, "again");
         compare(scene.backend.log, ["limits --force"]);
         compare(textOf(scene, "again"), "Checking…");
@@ -173,6 +175,8 @@ TestCase {
         compare(scene.backend.running, []);  // the second press did nothing
         compare(textOf(scene, "again"), "Check again");
         verify(textOf(scene, "text") !== before);
+        wait(20);
+        compare(part(scene, "again").mapToItem(scene.view, 0, 0).y, place);
 
         press(scene, "again");
         scene.backend.finish("limits", 0, answer("signed_out", "signed_out"));
@@ -243,6 +247,61 @@ TestCase {
         compare(scene.backend.log, [data.main === "Sign in" ? "sign-in" : "limits --force"]);
     }
 
+    // Nobody asked Claude Code, so the view must not say what it "says".
+    function test_a_window_that_is_still_open() {
+        const scene = make("signed_out", "signed_out", {}, { sign_in_open: true });
+        compare(textOf(scene, "title"), "Not signed in");
+        compare(textOf(scene, "text"), "A sign-in window is still open. Finish there, or open a new one.");
+        compare(textOf(scene, "main"), "Sign in");
+        scene.backend.opened();
+        scene.backend.finish("limits", 0, answer("signed_out", "signed_out", {}, { sign_in_open: true }));
+        verify(textOf(scene, "text").startsWith("A sign-in window is still open."));
+        // Now somebody asks.
+        press(scene, "again");
+        scene.backend.finish("limits", 0, answer("signed_out", "signed_out", {}, { sign_in_open: true }));
+        compare(textOf(scene, "text"), "Claude Code still says that nobody is signed in.");
+    }
+
+    function test_check_again_beside_our_own_window() {
+        const scene = make("signed_out", "signed_out");
+        press(scene, "main");
+        press(scene, "again");
+        compare(scene.backend.log, ["sign-in", "limits --force"]);
+        scene.backend.finish("limits", 0, answer("signed_out", "signed_out", {}, { sign_in_open: true }));
+        compare(textOf(scene, "title"), "Finish in the terminal");
+        verify(textOf(scene, "text").startsWith("Claude Code still says"));
+        // Signed in somewhere else, and the window is forgotten
+        press(scene, "again");
+        scene.backend.finish("limits", 0, answer("ready", "", { meters: [meter] }, { sign_in_open: true }));
+        verify(!scene.view.needed);
+    }
+
+    function test_a_check_without_an_answer_claims_none_data() {
+        return [
+            { tag: "timeout", text: "claude_timeout", finish: b => b.finish("limits", 0, answer("signed_out", "claude_timeout")) },
+            { tag: "crash", text: "could not run", finish: b => b.finish("limits", 1, "") }
+        ];
+    }
+
+    function test_a_check_without_an_answer_claims_none(data) {
+        for (const start of ["signed_out", "no_terminal", "signing_in"]) {
+            const scene = make("signed_out", "signed_out");
+            if (start !== "signed_out") {
+                press(scene, "main");
+            }
+            if (start === "no_terminal") {
+                signInEnds(scene, "no_terminal");
+            }
+            compare(scene.view.phase, start);
+            press(scene, "again");
+            data.finish(scene.backend);
+            verify(!textOf(scene, "text").includes("still says"), start + ": " + textOf(scene, "text"));
+            if (start === "signed_out" && data.tag === "timeout") {
+                verify(textOf(scene, "text").startsWith("Message of claude_timeout."));
+            }
+        }
+    }
+
     function test_no_terminal() {
         const scene = make("signed_out", "signed_out");
         press(scene, "main");
@@ -255,19 +314,31 @@ TestCase {
         clipboard.text = "";
         clipboard.paste();
         compare(clipboard.text, "~/.local/bin/claude auth login");
-        press(scene, "main");
+        // A check that changes nothing says so, and leaves the button where it was.
+        const before = textOf(scene, "text");
+        const place = part(scene, "again").mapToItem(scene.view, 0, 0).y;
+        press(scene, "again");
         compare(scene.backend.log, ["sign-in", "limits --force"]);
-        compare(textOf(scene, "main"), "Checking…");
-        scene.backend.finish("limits", 0, answer("ready", "", { meters: [meter] }));
-        verify(!scene.view.needed);
+        compare(textOf(scene, "again"), "Checking…");
+        scene.backend.finish("limits", 0, answer("signed_out", "signed_out"));
+        compare(textOf(scene, "title"), "No terminal opened");
+        verify(textOf(scene, "text") !== before);
+        wait(20);
+        compare(part(scene, "again").mapToItem(scene.view, 0, 0).y, place);
+        // And there is a way back.
+        compare(textOf(scene, "main"), "Sign in");
+        press(scene, "main");
+        compare(scene.backend.log.slice(2), ["sign-in"]);
+        compare(textOf(scene, "title"), "Finish in the terminal");
     }
 
     function test_our_own_script_crashed() {
         const scene = make("signed_out", "signed_out");
         press(scene, "main");
         scene.backend.finish("sign-in", 0, "");
-        compare(textOf(scene, "title"), "No terminal opened");
+        compare(textOf(scene, "title"), "The sign-in did not start");
         compare(textOf(scene, "command"), "claude auth login");
+        compare(textOf(scene, "main"), "Sign in");
     }
 
     function test_one_hourglass() {
@@ -294,7 +365,8 @@ TestCase {
         for (const name of ["title", "text", "command", "main", "copy", "steps"]) {
             const item = part(scene, name);
             verify(item.visible, name);
-            const corner = item.mapToItem(scene.view, item.width, item.height);
+            const room = name === "copy" ? item.padding : 0;  // its empty edge may stand out, its word may not
+            const corner = item.mapToItem(scene.view, item.width - room, item.height);
             verify(corner.x <= scene.view.width, name + " is too wide");
             verify(corner.y <= scene.view.height, name + " is too low");
             verify(item.width >= Math.floor(Math.min(item.implicitWidth, scene.view.width / 2)), name + " is cut");

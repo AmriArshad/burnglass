@@ -331,6 +331,19 @@ class WhenTest(Base):
         self.assertFalse(self.read(NOW + 59, opened=True))
         self.assertTrue(self.read(NOW + 60, opened=True))
 
+    def test_opened_looks_at_once_for_a_new_or_updated_claude(self):
+        for before in ("missing", "old"):
+            with self.subTest(before):
+                self.claude.tell(usage(version="2.1.200"))
+                if before == "missing":
+                    self.claude.program.unlink()
+                self.refresh(NOW, force=True)
+                self.assertEqual(self.codes(limits.load(NOW)), ["claude_" + before])
+                self.assertFalse(self.read(NOW + 1))
+                self.install()
+                self.assertTrue(self.read(NOW + 1, opened=True))
+                self.assertEqual(self.last.status, "ok")
+
     def test_force(self):
         self.read(NOW)
         self.assertTrue(self.read(NOW + 1, force=True))

@@ -173,7 +173,6 @@ Item {
         }
         if (command === "sign-in") {
             signInResult = parsed.sign_in;
-            // Only now: no other `claude` may run while this one changes the login.
             if (signInResult && ["done", "failed", "no_claude"].includes(signInResult.result)) {
                 checkLimitsNow();
             }

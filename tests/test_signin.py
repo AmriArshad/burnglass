@@ -1,7 +1,10 @@
+import contextlib
+import io
 import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -12,7 +15,8 @@ from unittest import mock
 
 from tests.support import backend
 from tests.support.fake_claude import FakeClaude
-from burnglass import cli, limits, signin
+from burnglass import cli, limits, scope, signin, store
+from burnglass.contract import LimitState
 
 # A terminal: notes its words, then runs what stands after the separator. `{how}` is its story.
 TERMINAL = """#!{python}
@@ -41,7 +45,7 @@ class SignInTest(unittest.TestCase):
                  "XDG_DATA_DIRS": str(root / "share")}
         for patch in (mock.patch.dict(os.environ, clean, clear=True),
                       mock.patch.object(limits, "SYSTEM_FOLDERS", ()),
-                      mock.patch.object(signin, "SYSTEMD", root / "no-systemd")):
+                      mock.patch.object(scope, "SYSTEMD", root / "no-systemd")):
             patch.start()
             self.addCleanup(patch.stop)
         self.claude = FakeClaude(self.home / ".local/bin", self.notes)
@@ -151,6 +155,120 @@ print({settings!r}.get(sys.argv[6], ""))
             time.sleep(0.05)
         self.assertTrue(self.claude.finished.exists())
 
+    def hold(self, seconds_ago=0):
+        """An open window, without a login in it."""
+        window = store.signing_in(store.data_dir())
+        window.__enter__()
+        self.addCleanup(window.__exit__, None, None, None)
+        opened = time.time() - seconds_ago
+        os.utime(store.data_dir() / "sign-in.lock", (opened, opened))
+
+    def read(self, opened=False, force=False):
+        return limits.refresh(int(time.time()), 300, opened, force).status
+
+    def test_readings_wait_for_a_new_window(self):
+        """Also one of another widget, or from before Plasma's shell restarted."""
+        self.terminal(how="run()")
+        self.claude.tell(auth={"sleep": 2})
+        with mock.patch.object(signin, "WAIT_SECONDS", 1):
+            self.assertEqual(self.sign_in(), "waiting")
+        self.assertEqual((self.read(), self.read(opened=True)), ("none", "none"))
+        self.assertEqual(self.claude.readings, 0)
+        deadline = time.monotonic() + 10
+        while store.sign_in_age() is not None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(self.read(), "ok")
+        self.assertTrue(self.claude.finished.exists())
+
+    def test_a_forgotten_window_does_not_stop_the_readings(self):
+        self.hold(seconds_ago=14 * 60)
+        self.assertEqual(self.read(), "none")
+        self.hold(seconds_ago=16 * 60)
+        self.assertEqual(self.read(), "ok")
+
+    def test_a_clock_that_was_set_back_does_not_stop_the_readings(self):
+        self.hold(seconds_ago=-3600)
+        self.assertEqual(self.read(), "ok")
+
+    def test_a_check_that_was_asked_for_does_not_wait(self):
+        self.hold()
+        self.assertEqual(self.read(force=True), "ok")
+        self.assertEqual(self.claude.readings, 1)
+
+    def test_two_windows_at_once(self):
+        """The second must not wait for the first, and the time counts from the newest."""
+        self.hold(seconds_ago=3600)
+        self.terminal()
+        start = time.time()
+        with mock.patch.object(signin, "WAIT_SECONDS", 5):
+            self.assertEqual(self.sign_in(), "done")
+        self.assertLessEqual(store.sign_in_age(), time.time() - start + 1)
+
+    def test_every_command_says_whether_a_window_is_open(self):
+        def says():
+            printed = io.StringIO()
+            with contextlib.redirect_stdout(printed):
+                cli.main(["snapshot"])
+            return json.loads(printed.getvalue())["sign_in_open"]
+        self.assertIs(says(), False)
+        self.hold(seconds_ago=3600)
+        self.assertIs(says(), True)
+
+    def test_looking_for_a_window_is_not_taken_for_one(self):
+        with store.signing_in(store.data_dir()):
+            pass
+        look = ("import sys; from burnglass import store; "
+                "sys.exit(any(store.sign_in_age() is not None for _ in range(3000)))")
+        both = [subprocess.Popen([sys.executable, "-c", look], cwd=signin.WINDOW_SCRIPT.parent)
+                for _ in range(3)]
+        self.assertEqual([each.wait() for each in both], [0, 0, 0])
+
+    def test_the_window_uses_the_data_folder_of_the_widget(self):
+        """A terminal that was open already can have another XDG_DATA_HOME."""
+        os.environ["XDG_DATA_HOME"] = str(self.home / "mine")
+        self.terminal(how="os.environ['XDG_DATA_HOME'] = '/another/folder'; run()")
+        self.claude.tell(auth={"sleep": 2})
+        with mock.patch.object(signin, "WAIT_SECONDS", 1):
+            self.assertEqual(self.sign_in(), "waiting")
+        self.assertIsNotNone(store.sign_in_age())
+
+    def test_no_folder_stays_while_the_window_is_open(self):
+        """Plasma's shell can stop us at any moment, and then nobody would remove it."""
+        self.terminal()
+        self.claude.tell(auth={"sleep": 1})
+        seen = []
+        wait = signin._wait_for_end
+        with mock.patch.object(signin, "_wait_for_end", side_effect=lambda news: (
+                seen.append(list(self.runtime.iterdir())), wait(news))[1]):
+            self.assertEqual(self.sign_in(), "done")
+        self.assertEqual(seen, [[]])
+
+    def test_a_reading_can_start_as_soon_as_the_end_is_known(self):
+        self.terminal()
+        self.assertEqual(self.sign_in(), "done")
+        self.assertIsNone(store.sign_in_age())
+
+    def test_the_window_promises_no_reading_when_nobody_waits(self):
+        folder = self.notes / "window"
+        folder.mkdir()
+        (folder / "login.json").write_text(json.dumps(
+            {"program": str(self.claude.program), "config_dir": None,
+             "data_dir": str(store.data_dir())}))
+        os.mkfifo(folder / "news")
+        for waits, words in ((True, "limits now."), (False, "at its next reading.")):
+            with self.subTest(waits):
+                news = os.open(folder / "news", os.O_RDONLY | os.O_NONBLOCK)
+                self.claude.tell(auth={"sleep": 1})
+                window = subprocess.Popen(
+                    [sys.executable, str(signin.WINDOW_SCRIPT), str(folder)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+                window.stdout.readline()
+                if not waits:
+                    os.close(news)
+                self.assertIn(words, window.communicate(timeout=20)[0])
+                if waits:
+                    os.close(news)
+
     # --- Which terminal
 
     def test_the_users_own_choice_comes_first(self):
@@ -175,6 +293,7 @@ print({settings!r}.get(sys.argv[6], ""))
 
     def test_terminals_with_another_way_to_name_the_command(self):
         for name, before in (("xdg-terminal-exec", ""), ("gnome-terminal", "--"),
+                             ("ptyxis", "--"), ("kgx", "--"),
                              ("xfce4-terminal", "-x")):
             with self.subTest(name):
                 self.terminal(name, before=before)
@@ -204,15 +323,17 @@ print({settings!r}.get(sys.argv[6], ""))
         self.terminal()
         scoped = self.notes / "scoped"
         for works in (True, False):
-            with self.subTest(works), mock.patch.object(signin, "SYSTEMD", self.home):
+            with self.subTest(works), mock.patch.object(scope, "SYSTEMD", self.home):
                 self.program("systemd-run", f"""#!{sys.executable}
 import os, sys
-open({str(scoped)!r}, "a").write("x")
+open({str(scoped)!r}, "a").write(" ".join(sys.argv[1:sys.argv.index("--")]) + "\\n")
 words = sys.argv[sys.argv.index("--") + 1:]
 os.execvp(words[0], words) if {works} else sys.exit(1)
 """)
                 self.assertEqual(self.sign_in(), "done")
-        self.assertEqual(scoped.read_text(), "xx")
+        calls = scoped.read_text().splitlines()
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--description=Burnglass", calls[0])
         self.assertEqual(len(self.claude.calls), 2)
 
     # --- The command to type

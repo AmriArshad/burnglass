@@ -26,6 +26,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import scope, store
 from .contract import BurnglassError
 from .limits import find_claude, login_environment
 
@@ -46,10 +47,6 @@ BEFORE_COMMAND = {
     "xdg-terminal-exec": [], "ptyxis": ["--"], "gnome-terminal": ["--"], "kgx": ["--"],
     "xfce4-terminal": ["-x"], "mate-terminal": ["-x"], "terminator": ["-x"],
 }
-# systemd ends everything that Plasma's shell started when the shell restarts. So the window gets
-# a scope of its own, as KDE does for programs from the menu.
-OWN_SCOPE = ("systemd-run", "--user", "--scope", "--quiet", "--collect", "--slice=app.slice", "--")
-SYSTEMD = Path("/run/systemd/system")  # is there when systemd runs this computer
 
 
 # --- The widget's side
@@ -74,16 +71,21 @@ def _ask_in_window(program: str) -> str:
         # In a file, because some terminals change the words of a command. The environment of a
         # terminal that is open already can be another one, and then the login would go elsewhere.
         (Path(folder) / "login.json").write_text(json.dumps({
-            "program": program, "config_dir": os.environ.get("CLAUDE_CONFIG_DIR")}))
+            "program": program, "config_dir": os.environ.get("CLAUDE_CONFIG_DIR"),
+            "data_dir": str(store.data_dir())}))
         os.mkfifo(Path(folder) / "news", 0o600)
         news = os.open(Path(folder) / "news", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         try:
             words = [sys.executable or "python3", str(WINDOW_SCRIPT), folder]
-            if not _start_terminal(words, news):
-                return "no_terminal"
-            return _wait_for_end(news)
-        finally:
+            started = _start_terminal(words, news)
+        except BaseException:
             os.close(news)
+            raise
+    # The window has read what it needs, so the folder is gone already, also when Plasma's shell ends.
+    try:
+        return _wait_for_end(news) if started else "no_terminal"
+    finally:
+        os.close(news)
 
 
 def _start_terminal(words: list[str], news: int) -> bool:
@@ -92,21 +94,19 @@ def _start_terminal(words: list[str], news: int) -> bool:
     for terminal in _terminals():
         name = os.path.basename(terminal[0])
         command = [*terminal, *BEFORE_COMMAND.get(name, ["-e"]), *words]
-        for scope in _scopes():
-            try:
-                process = subprocess.Popen(
-                    [*scope, *command], cwd=Path.home(), start_new_session=True,
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except OSError:
-                continue
-            while time.monotonic() < deadline:
-                failed = process.poll()  # before looking at the pipe, so that no news is missed
-                if select.select([news], [], [], 0.1)[0]:
-                    return True
-                if failed:
-                    break
-            else:
-                return False  # it may still come, so do not open a second one
+        try:
+            process = scope.start(command, "Burnglass opens a terminal for the sign-in.", cwd=Path.home(),
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            continue
+        while time.monotonic() < deadline:
+            failed = process.poll()  # before looking at the pipe, so that no news is missed
+            if select.select([news], [], [], 0.1)[0]:
+                return True
+            if failed:
+                break
+        else:
+            return False  # it may still come, so do not open a second one
     return False
 
 
@@ -123,12 +123,6 @@ def _wait_for_end(news: int) -> str:
         if b"failed\n" in heard or not piece:  # no piece: the window is gone
             return "failed"
     return "waiting"
-
-
-def _scopes() -> list[tuple[str, ...]]:
-    """With a scope first. Without one it is better than not at all."""
-    known = SYSTEMD.is_dir() and shutil.which(OWN_SCOPE[0])
-    return [OWN_SCOPE, ()] if known else [()]
 
 
 def _terminals() -> list[list[str]]:
@@ -207,15 +201,19 @@ def window(folder: str) -> int:
     _say("Burnglass opened this window to sign in to Claude Code.",
          f"It runs: {_to_type(program)}", "")
     try:
-        code = subprocess.run(
-            [program, "auth", "login"], cwd=Path.home(),
-            env=login_environment(program, login["config_dir"])).returncode
+        # Ends before the widget hears of it, so that the widget then sees no open window.
+        with store.signing_in(Path(login["data_dir"])):
+            code = subprocess.run(
+                [program, "auth", "login"], cwd=Path.home(),
+                env=login_environment(program, login["config_dir"])).returncode
     except OSError:
         code = 127
-    _tell(news, "done" if code == 0 else "failed")
+    heard = _tell(news, "done" if code == 0 else "failed")
     os.close(news)
     if code == 0:
-        _say("", "Signed in. Burnglass reads your limits now. This window closes by itself.")
+        # Plasma's shell can have restarted in between. Then nobody waits for this window.
+        _say("", "Signed in. Burnglass reads your limits " + ("now." if heard else "at its next reading."),
+             "This window closes by itself.")
         _pause(CLOSE_SECONDS)
     else:
         _say("", "The sign-in did not finish. Press Enter to close this window.")
@@ -223,11 +221,13 @@ def window(folder: str) -> int:
     return 0
 
 
-def _tell(news: int, word: str) -> None:
+def _tell(news: int, word: str) -> bool:
+    """False when the widget is gone. The login goes on without it."""
     try:
         os.write(news, word.encode() + b"\n")
+        return True
     except OSError:
-        pass  # the widget is gone; the login goes on without it
+        return False
 
 
 def _say(*lines: str) -> None:

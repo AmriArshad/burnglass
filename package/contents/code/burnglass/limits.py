@@ -45,6 +45,7 @@ MAX_METERS = 50
 MIN_INTERVAL = 60  # Claude Code itself repeats a reading that is less than a minute old
 MAX_BACK_OFF = 3600
 PLAN_SECONDS = 24 * 3600  # how long a plan name counts before it is asked again
+SIGN_IN_SECONDS = 900  # how long readings wait for an open sign-in window
 CLOCK_SLACK = 5  # seconds that two widgets may disagree by, through rounding
 
 # Where `claude` can be when PATH lacks it. Plasma's PATH often lacks what a shell adds.
@@ -129,7 +130,8 @@ def refresh(now: int, interval: int, opened: bool, force: bool) -> LimitState:
 
     `interval` is the wanted number of seconds between readings. `opened` means that the user
     just opened the drop-down, so a reading may come sooner. Back-off wins over both. `force`
-    means that the user just signed in or asked for a reading: it wins over back-off.
+    means that the user just signed in or asked for a reading: it wins over back-off. It also
+    wins over a sign-in window that was just opened, for which the other readings wait.
     """
     interval = max(interval, MIN_INTERVAL)
     started = time.monotonic()
@@ -141,6 +143,8 @@ def refresh(now: int, interval: int, opened: bool, force: bool) -> LimitState:
                 saved = _read_saved()
             except (OSError, ValueError):
                 saved = _Saved()  # the new reading replaces it
+            if not force and _is_login_busy():
+                return saved.state
             if force or _is_due(saved, now, interval, opened):
                 saved = _try(saved, now, interval, force)
             else:
@@ -162,12 +166,21 @@ def refresh(now: int, interval: int, opened: bool, force: bool) -> LimitState:
 # --- When to read
 
 
+def _is_login_busy() -> bool:
+    """A reading beside a login did no harm in tests, so this is only care, and it has an end: a
+    window that somebody forgot must not stop the readings."""
+    age = store.sign_in_age()
+    return age is not None and -CLOCK_SLACK <= age < SIGN_IN_SECONDS
+
+
 def _is_due(saved: _Saved, now: int, interval: int, opened: bool) -> bool:
     tried, next_try = saved.tried_at, _next_try(saved, interval)
     if tried is None or next_try is None:
         return True
     if tried > now + CLOCK_SLACK:  # the clock was set back
         return True
+    if opened and any(p.code in ("claude_missing", "claude_old") for p in saved.state.problems):
+        return True  # the user may come back from installing it
     if opened and saved.state.status in ("ok", "no_plan"):
         next_try = min(next_try, tried + MIN_INTERVAL)
     return now >= next_try

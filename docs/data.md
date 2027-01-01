@@ -45,6 +45,7 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
   "today": "2027-01-14",
   "setup": "ready",            // see below
   "claude": { "installed": true, "signed_in": true, "plan": "max" },  // each may be null
+  "sign_in_open": false,       // true while a window of "Sign in" is open, from any widget
   "limits": {
     "status": "ok",            // none, ok, failed, no_plan; see below
     "read_at": 1799927880,     // when these meters were read, not when we last tried
@@ -239,10 +240,15 @@ The rules of `signin.py`. The script `sign_in_window.py` is its other half, and 
 
 - **Which terminal.** As KDE's own programs do it (KIO's `KTerminalLauncherJob`): the one chosen in the system settings (`TerminalService`, then `TerminalApplication`, asked with `kreadconfig6`), then Konsole. After that `xdg-terminal-exec` and other known ones. One that ends with an error before its window is there makes room for the next. One that is only slow does not, or there could be two windows.
 - **No shell.** Programs start from a list of words. Only the path of a private folder goes through the terminal; the rest is in a file there, because some terminals change words, and a terminal that is open already has its own environment.
-- **The same folder.** The login gets the `CLAUDE_CONFIG_DIR` that the readings have, or none.
+- **The same folder.** The login gets the `CLAUDE_CONFIG_DIR` that the readings have, or none. The lock lies in the widget's own data folder too, whatever `XDG_DATA_HOME` the terminal has.
 - **Noticing the end.** A named pipe in the private folder. Nothing is asked again and again, and no file of Claude Code is looked at. The widget then runs `limits --force` once.
-- **Closing the window** or Ctrl+C reaches the login. Our side waits for the login's own end before it reports, so no second `claude` starts while that one may still save.
-- **Own scope.** Where systemd runs the session, the terminal starts through `systemd-run --user --scope`. Without that, a restart of Plasma's shell would end the terminal too, with all other tabs that the user opened in it.
+- **Readings wait, but not for ever.** The window holds the lock `sign-in` while the login runs (`store.signing_in`). For the first 15 minutes `limits.refresh` asks nothing and returns what is saved. This holds for every widget, and after a restart of Plasma's shell. After that the window counts as forgotten, and readings go on beside it. `--force` never waits: a login has just ended, or the user asked. The wait is only care: in the review's test a reading beside a login did no harm. A reading that runs already when the login starts is not stopped.
+- **Saying so.** Each reply has `sign_in_open`. When nobody asked Claude Code, the screen says that a window is still open, and not what Claude Code "says".
+- **The private folder** is gone as soon as the window has read it, so nothing stays when Plasma's shell ends in the middle.
+- **Two widgets.** The one with the window reads the limits when the login ends. The other shows that reading with its next command, two minutes later at most.
+- **Ctrl+C** reaches the login, and our side waits for its end. When the window is closed, the system tells only our side, which still waits. Claude Code 2.1.358 then ends by itself at once. A login that goes on all the same is waited for, an hour at most.
+- **After a restart of the shell** in the middle of a login, the login goes on, but nobody waits for its end. The window then says that the limits come with the next reading.
+- **Own scope.** The terminal starts through `scope.py`. Without that, a restart of Plasma's shell would end the terminal too, with all other tabs that the user opened in it.
 
 ## Python modules
 
@@ -272,12 +278,12 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 - **limits.** `installed`, `signed_in` and `plan` go in; the account's email address never does. The server's `severity` words are `normal`, `warning` and `critical` today, and may change. `kind` values that are new must pass through.
 - **Two widgets.** Each panel can have its own widget, and all of them run the same commands. `limits.py` must hold `store.locked("limits")` while it checks whether a reading is due, runs `claude` and writes `limits.json`. The second one then finds a fresh reading and does not run `claude` again. `load` needs no lock, because files are replaced in one step.
 - **When to read.** The widget runs `limits` when `next_try_at` has passed, so every try must save a new one: after a good reading `read_at` plus the interval, after a failure the end of the back-off. A back-off lasts one hour at most, because the widget does not believe a longer wait than that or the interval. A `read_at` or `next_try_at` that a wrong clock put too far ahead must not stop a reading.
-- **Back-off.** One interval, then two, four and so on, one hour at most. A missing or signed-out Claude Code is checked at every interval, because there is no login to ask a server with. `--opened` can bring the next reading forward to one minute after a good one, not less: Claude Code repeats its own answer for a minute.
+- **Back-off.** One interval, then two, four and so on, one hour at most. A missing or signed-out Claude Code is checked at every interval, because there is no login to ask a server with. `--opened` can bring the next reading forward to one minute after a good one, not less: Claude Code repeats its own answer for a minute. After `claude_missing` and `claude_old` it reads at once, because the user may come back from installing it.
 - **A reading's time** is the moment before Claude Code was asked. The numbers can be up to one minute older, for the same reason.
 - **Time limit.** `limits` takes at most 185 seconds when Claude Code hangs while it is asked. The short checks afterwards normally take less than a second; each has its own limit of 65 seconds and there are at most two, so the longest is a little over 5 minutes. Waiting for another widget's reading comes on top.
 - **Never damage the sign-in.** Only `limits.py` runs `claude`, except the terminal for `claude auth login`. No other part runs `claude auth status` or stops a `claude`: that can sign the user out while the login is being renewed. "Reading must never sign the user out" in `docs/plan.md` has the reasons.
 - **After a failure** `signed_in` and `plan` stay as they were last known, unless the answer said something new. The plan name is asked again once a day and with `--force`.
-- **After a sign-in.** `force` skips the interval and the back-off, and checks the sign-in state too. It does not skip the lock.
+- **After a sign-in.** `force` skips the interval and the back-off, and checks the sign-in state too. It does not skip the lock of the readings, but it does not wait for an open sign-in window.
 - **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` and the folder `empty` (where `claude` runs) by `limits.py`, `history.sqlite3` by `archive.py`. Use `store.write_json` for JSON.
 
 ## QML
