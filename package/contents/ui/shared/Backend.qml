@@ -177,7 +177,7 @@ Item {
                 checkLimitsNow();
             }
         }
-        if (historyWanted && (command === "scan" || command === "import-t3")) {
+        if (historyWanted && command === "scan") {
             loadHistory();
         }
     }

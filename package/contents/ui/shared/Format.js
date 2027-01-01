@@ -96,11 +96,9 @@ function hasReset(meter, now) {
     return meter.resets_at !== null && now >= meter.resets_at;
 }
 
+// Only for a reset that is known and still to come. The screens have other words for the rest.
 function resets(meter, now) {
-    if (meter.resets_at === null) {
-        return "";
-    }
-    return hasReset(meter, now) ? "has reset since" : "resets in " + duration(meter.resets_at - now);
+    return "resets in " + duration(meter.resets_at - now);
 }
 
 function meter(limits, kind) {
