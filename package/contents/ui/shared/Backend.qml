@@ -87,7 +87,9 @@ Item {
     }
 
     function run(command, options) {
-        if (running.includes(command)) {
+        // No reading starts beside a login: both can change it. One follows when the login ends.
+        // The script checks this too, for logins that another widget opened.
+        if (running.includes(command) || command === "limits" && running.includes("sign-in")) {
             return;
         }
         running = running.concat(command);
@@ -173,7 +175,6 @@ Item {
         }
         if (command === "sign-in") {
             signInResult = parsed.sign_in;
-            // Only now: no other `claude` may run while this one changes the login.
             if (signInResult && ["done", "failed", "no_claude"].includes(signInResult.result)) {
                 checkLimitsNow();
             }

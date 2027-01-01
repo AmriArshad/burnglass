@@ -2,6 +2,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import time
@@ -12,7 +13,8 @@ from unittest import mock
 
 from tests.support import backend
 from tests.support.fake_claude import FakeClaude
-from burnglass import cli, limits, signin
+from burnglass import cli, limits, scope, signin, store
+from burnglass.contract import LimitState
 
 # A terminal: notes its words, then runs what stands after the separator. `{how}` is its story.
 TERMINAL = """#!{python}
@@ -41,7 +43,7 @@ class SignInTest(unittest.TestCase):
                  "XDG_DATA_DIRS": str(root / "share")}
         for patch in (mock.patch.dict(os.environ, clean, clear=True),
                       mock.patch.object(limits, "SYSTEM_FOLDERS", ()),
-                      mock.patch.object(signin, "SYSTEMD", root / "no-systemd")):
+                      mock.patch.object(scope, "SYSTEMD", root / "no-systemd")):
             patch.start()
             self.addCleanup(patch.stop)
         self.claude = FakeClaude(self.home / ".local/bin", self.notes)
@@ -151,6 +153,45 @@ print({settings!r}.get(sys.argv[6], ""))
             time.sleep(0.05)
         self.assertTrue(self.claude.finished.exists())
 
+    def test_no_reading_starts_while_any_login_runs(self):
+        """Also from another widget, or after Plasma's shell restarted: only the window is left."""
+        self.terminal(how="run()")
+        self.claude.tell(auth={"sleep": 2})
+        with mock.patch.object(signin, "WAIT_SECONDS", 1):
+            self.assertEqual(self.sign_in(), "waiting")
+        self.assertEqual(limits.refresh(int(time.time()), 300, False, True), LimitState())
+        self.assertEqual(self.claude.readings, 0)
+        deadline = time.monotonic() + 10
+        while store.is_signing_in() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(limits.refresh(int(time.time()), 300, False, True).status, "ok")
+        self.assertTrue(self.claude.finished.exists())
+
+    def test_a_reading_can_start_as_soon_as_the_end_is_known(self):
+        self.terminal()
+        self.assertEqual(self.sign_in(), "done")
+        self.assertFalse(store.is_signing_in())
+
+    def test_the_window_promises_no_reading_when_nobody_waits(self):
+        folder = self.notes / "window"
+        folder.mkdir()
+        (folder / "login.json").write_text(json.dumps(
+            {"program": str(self.claude.program), "config_dir": None}))
+        os.mkfifo(folder / "news")
+        for waits, words in ((True, "limits now."), (False, "at its next reading.")):
+            with self.subTest(waits):
+                news = os.open(folder / "news", os.O_RDONLY | os.O_NONBLOCK)
+                self.claude.tell(auth={"sleep": 1})
+                window = subprocess.Popen(
+                    [sys.executable, str(signin.WINDOW_SCRIPT), str(folder)],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+                window.stdout.readline()
+                if not waits:
+                    os.close(news)
+                self.assertIn(words, window.communicate(timeout=20)[0])
+                if waits:
+                    os.close(news)
+
     # --- Which terminal
 
     def test_the_users_own_choice_comes_first(self):
@@ -175,6 +216,7 @@ print({settings!r}.get(sys.argv[6], ""))
 
     def test_terminals_with_another_way_to_name_the_command(self):
         for name, before in (("xdg-terminal-exec", ""), ("gnome-terminal", "--"),
+                             ("ptyxis", "--"), ("kgx", "--"),
                              ("xfce4-terminal", "-x")):
             with self.subTest(name):
                 self.terminal(name, before=before)
@@ -204,15 +246,17 @@ print({settings!r}.get(sys.argv[6], ""))
         self.terminal()
         scoped = self.notes / "scoped"
         for works in (True, False):
-            with self.subTest(works), mock.patch.object(signin, "SYSTEMD", self.home):
+            with self.subTest(works), mock.patch.object(scope, "SYSTEMD", self.home):
                 self.program("systemd-run", f"""#!{sys.executable}
 import os, sys
-open({str(scoped)!r}, "a").write("x")
+open({str(scoped)!r}, "a").write(" ".join(sys.argv[1:sys.argv.index("--")]) + "\\n")
 words = sys.argv[sys.argv.index("--") + 1:]
 os.execvp(words[0], words) if {works} else sys.exit(1)
 """)
                 self.assertEqual(self.sign_in(), "done")
-        self.assertEqual(scoped.read_text(), "xx")
+        calls = scoped.read_text().splitlines()
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--description=Burnglass", calls[0])
         self.assertEqual(len(self.claude.calls), 2)
 
     # --- The command to type

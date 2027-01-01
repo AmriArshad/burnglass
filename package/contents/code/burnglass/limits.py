@@ -129,7 +129,8 @@ def refresh(now: int, interval: int, opened: bool, force: bool) -> LimitState:
 
     `interval` is the wanted number of seconds between readings. `opened` means that the user
     just opened the drop-down, so a reading may come sooner. Back-off wins over both. `force`
-    means that the user just signed in or asked for a reading: it wins over back-off.
+    means that the user just signed in or asked for a reading: it wins over back-off. While a
+    sign-in window is open, nothing is asked.
     """
     interval = max(interval, MIN_INTERVAL)
     started = time.monotonic()
@@ -141,6 +142,8 @@ def refresh(now: int, interval: int, opened: bool, force: bool) -> LimitState:
                 saved = _read_saved()
             except (OSError, ValueError):
                 saved = _Saved()  # the new reading replaces it
+            if store.is_signing_in():
+                return saved.state  # also with force: the widget asks again after the login
             if force or _is_due(saved, now, interval, opened):
                 saved = _try(saved, now, interval, force)
             else:
@@ -168,6 +171,8 @@ def _is_due(saved: _Saved, now: int, interval: int, opened: bool) -> bool:
         return True
     if tried > now + CLOCK_SLACK:  # the clock was set back
         return True
+    if opened and any(p.code in ("claude_missing", "claude_old") for p in saved.state.problems):
+        return True  # the user may come back from installing it
     if opened and saved.state.status in ("ok", "no_plan"):
         next_try = min(next_try, tried + MIN_INTERVAL)
     return now >= next_try

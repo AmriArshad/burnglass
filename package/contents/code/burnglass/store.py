@@ -54,11 +54,41 @@ def locked(name: str) -> Iterator[None]:
     Two widgets run the same commands. Hold it from reading a file until the new version is
     written. The system frees it when the process ends, also after a crash.
     """
-    folder = data_dir()
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    handle = os.open(folder / f"{name}.lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+    handle = _open_lock(name)
     try:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield
     finally:
         os.close(handle)
+
+
+# A sign-in and a reading must not change the login at the same time, also with two widgets, or
+# after Plasma's shell has restarted. So the window of a sign-in holds this lock by itself.
+
+
+@contextmanager
+def signing_in() -> Iterator[None]:
+    """Held while a login runs. Several can hold it, one for each window."""
+    handle = _open_lock("sign-in")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_SH)
+        yield
+    finally:
+        os.close(handle)
+
+
+def is_signing_in() -> bool:
+    handle = _open_lock("sign-in")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return False
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(handle)
+
+
+def _open_lock(name: str) -> int:
+    folder = data_dir()
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return os.open(folder / f"{name}.lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)

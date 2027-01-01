@@ -89,10 +89,11 @@ Item {
             text: i18n("Claude Code is signing you in there and in your browser. Burnglass notices when it is done.")
         },
         no_terminal: {
-            title: i18n("No terminal opened"),
-            text: i18n("Open one yourself and run this command. Then check again."),
-            button: i18n("Check again"),
-            action: () => check()
+            title: signIn === "no_terminal" ? i18n("No terminal opened") : i18n("The sign-in did not start"),
+            text: checkedAgain ? i18n("Claude Code still says that nobody is signed in. Run this command in a terminal, or try again.")
+                : i18n("Open a terminal yourself and run this command, then check again. Or try once more."),
+            button: i18n("Sign in"),
+            action: () => backend.signIn()
         },
         checking: {
             title: i18n("Signed in"),
@@ -121,7 +122,7 @@ Item {
         }
     })[phase]
 
-    readonly property bool canCheck: phase === "missing" || phase === "old" || phase === "signed_out"
+    readonly property bool canCheck: ["missing", "old", "signed_out", "no_terminal"].includes(phase)
     // The command to type when no terminal opened
     readonly property string command: phase !== "no_terminal" ? ""
         : backend.signInResult && backend.signInResult.command || "claude auth login"
@@ -138,8 +139,12 @@ Item {
     property bool checkedAgain: false
     property bool welcomed: false  // the sign-in led to a first reading
 
+    // The height of the text before a check, so that the buttons stay under the pointer
+    property real textHeight: 0
+
     function check() {
         checking = true;
+        textHeight = body.height;
         backend.checkLimitsNow();
     }
 
@@ -151,6 +156,7 @@ Item {
     }
     onPhaseChanged: {
         copied.stop();
+        textHeight = 0;
         if (phase !== "signing_in" && phase !== "checking") {
             checkedAgain = false;
         }
@@ -215,8 +221,10 @@ Item {
                 Accessible.role: Accessible.Heading
             }
             Text {
+                id: body
                 objectName: "text"
                 Layout.fillWidth: true
+                Layout.minimumHeight: setup.textHeight
                 text: setup.words.text
                 textFormat: Text.PlainText
                 color: Mocha.subtext0
@@ -225,23 +233,38 @@ Item {
             }
         }
 
-        TextEdit {
-            id: commandText
-            objectName: "command"
-            Layout.fillWidth: true
+        RowLayout {
             visible: setup.command !== ""
-            text: setup.command
-            textFormat: TextEdit.PlainText
-            readOnly: true
-            selectByMouse: true
-            activeFocusOnTab: true
-            color: Mocha.text
-            selectionColor: Mocha.accent
-            selectedTextColor: Mocha.base
-            font.family: "monospace"
-            font.pixelSize: Mocha.textSize
-            wrapMode: TextEdit.WrapAnywhere
-            Accessible.name: text
+            spacing: Mocha.gap
+
+            TextEdit {
+                id: commandText
+                objectName: "command"
+                Layout.fillWidth: true
+                text: setup.command
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                selectByMouse: true
+                activeFocusOnTab: true
+                color: Mocha.text
+                selectionColor: Mocha.accent
+                selectedTextColor: Mocha.base
+                font.family: "monospace"
+                font.pixelSize: Mocha.textSize
+                wrapMode: TextEdit.WrapAnywhere
+                Accessible.name: text
+            }
+            TextButton {
+                objectName: "copy"
+                Layout.rightMargin: -padding  // the word ends where the lines end
+                text: copied.running ? i18n("Copied") : i18n("Copy")
+                onClicked: {
+                    commandText.selectAll();
+                    commandText.copy();
+                    commandText.deselect();
+                    copied.restart();
+                }
+            }
         }
 
         RowLayout {
@@ -256,17 +279,6 @@ Item {
                     if (!busy) {
                         setup.words.action();
                     }
-                }
-            }
-            TextButton {
-                objectName: "copy"
-                visible: setup.command !== ""
-                text: copied.running ? i18n("Copied") : i18n("Copy the command")
-                onClicked: {
-                    commandText.selectAll();
-                    commandText.copy();
-                    commandText.deselect();
-                    copied.restart();
                 }
             }
             TextButton {

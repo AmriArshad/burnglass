@@ -231,6 +231,33 @@ TestCase {
         compare(backend.log.length, 2);  // once
     }
 
+    function test_no_reading_starts_beside_a_login() {
+        const backend = makeStandIn();
+        const readings = () => backend.log.filter(x => x.startsWith("limits"));
+        backend.signIn();
+        backend.runDue(backend.clock + 10000);
+        backend.opened();
+        backend.checkLimitsNow();
+        backend.intervalSeconds = 600;
+        compare(readings(), []);
+        verify(backend.log.includes("scan"));  // the logs have nothing to do with it
+        backend.finish("sign-in", 0, answer({sign_in: {result: "done", command: ""}}));
+        compare(readings().length, 1);
+        verify(readings()[0].endsWith("--force"));
+    }
+
+    function test_a_reading_that_waits_does_not_start_beside_a_login() {
+        const backend = makeStandIn();
+        backend.run("limits");
+        backend.checkLimitsNow();
+        backend.signIn();
+        backend.finish("limits", 0, answer());
+        const started = () => backend.log.filter(x => x !== "snapshot");
+        compare(started(), ["limits", "sign-in"]);
+        backend.finish("sign-in", 0, answer({sign_in: {result: "failed", command: ""}}));
+        compare(started(), ["limits", "sign-in", "limits --force"]);
+    }
+
     function test_history_runs_again_after_a_scan() {
         const backend = makeStandIn();
         backend.opened();
