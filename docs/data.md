@@ -171,7 +171,6 @@ After a failure or a sign-out the last good meters stay, with their own `read_at
 | `import` | `import_not_found`, `import_unreadable` (no permission, or not a file), `import_damaged` (also half-written files, and files that are not JSON), `import_not_t3` (JSON from something else), `import_unsupported` (the message says whether the version is too new or too old), `import_too_large` (over 2 GB, or over 64 MB for one log), `import_empty` (no Claude replies in it), `bad_date` (the import worked, but some replies have an impossible date and are not counted) |
 | `backend` | `python_old`; from QML itself: `python_missing`, `contract` |
 | any | `internal`: a bug in that part |
-| any | `not_built`, until its feature is done |
 
 There are two lists, because they end in different ways:
 
