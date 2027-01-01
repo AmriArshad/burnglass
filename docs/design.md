@@ -132,6 +132,8 @@ The history counts Claude Code on this computer only. ...
   - **First scan.** While `backend.running` has `scan` and there is no usage yet, graph, totals and models give way to one line: "Reading Claude Code's logs…". Not "nothing read yet", and no zeros.
 - **Totals.** "Cache write" is one column with one sum. Its label has two small swatches, for 5 minutes and 1 hour, and the stacked bar keeps both colours. Every other label has one swatch. All colours are in `tokenType`.
 - **Models.** Share bars are peach, because a share is not a level.
-- **Setup** (`SetupView`): one sentence and one button.
+- **Setup** (`SetupView`): one sentence and one button. The button is a solid peach block, the only one in the drop-down. What else is possible, such as "Check again", is a quiet underlined word beside it.
+  - Three small blocks below say how far the user is: Claude Code, sign-in, first reading. Full is done, a frame is now, dim comes later. Only without an old reading.
+  - While setup explains what is wrong, the same problem is not also shown in the heading. After a sign-in it says so once, above the limits, until the drop-down closes.
   - Without a reading it takes the place of the limits, and has an hourglass without sand.
   - With an old reading (signed out, or Claude Code missing) it stands above the limits. They stay visible as old, and the only hourglass is theirs.

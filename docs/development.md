@@ -38,3 +38,5 @@ scripts/screenshot.sh --help
 Each run installs the package with `kpackagetool6`, starts KWin (Wayland) and plasmashell on a virtual screen with only our widget in the panel, and takes 6 to 10 seconds. Pictures go to `build/screenshots/`, which git ignores. The container has no network.
 
 `--home` copies a folder in as the home folder, for example with made-up logs in `.claude/projects/`. A fake `claude` command in `.local/bin/` is only found if the code looks there, because that folder is not in the container's `PATH`, and may be missing from Plasma's `PATH` on a real computer.
+
+The image has no terminal, so "Sign in" shows the command to copy. To see the real window, build another image on top of it with the package `konsole`, and name it in `BURNGLASS_IMAGE`.
