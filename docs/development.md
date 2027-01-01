@@ -29,6 +29,10 @@ A missing tool is a failure, not a skip. `check.sh` also runs the widget in a re
 
 `install.sh` copies `package/` and the icon into the user's home folder. To try a change in your own panel, run it again and restart the shell: `systemctl --user restart plasma-plasmashell`. `tests/test_install.py` runs it with stand-ins for Plasma's programs, and `container/install-test.sh` with the real ones.
 
+## Licence
+
+Burnglass is `GPL-3.0-or-later`, chosen by the owner on 1 January 2027. New programs, which are files that start with `#!`, name it in their second line; `tests/test_licence.py` checks that. Code from other projects can only come in when its licence fits the GPL, and its notice must come with it. The colours in `Mocha.qml` are values from Catppuccin's palette (MIT), not code.
+
 ## Screenshots
 
 ```sh

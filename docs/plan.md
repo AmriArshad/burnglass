@@ -125,7 +125,7 @@ Checked on 1 January 2027 in the container, with Plasma 6.7.5 and a running pane
 - A new widget is in the widget list at once. Only when Plasma read its widgets a few seconds before the installation, the list can still be the old one: closing it and opening it again some seconds later helped. `kpackagetool6 --install` is no different.
 - After an update the old QML runs on until Plasma's shell starts again. After an uninstall the widget stays in the panel until the user removes it there. Neither `install.sh` nor `kpackagetool6` changes that.
 - The icon of the widget list must be in the icon theme. `install.sh` puts it into the user's `hicolor` folder, and a running Plasma finds it there.
-- `metadata.json` needs no licence field.
+- Plasma accepts `metadata.json` with and without a licence field.
 
 ### Testing Plasma in the cloud
 
@@ -173,6 +173,5 @@ Then stop and give the owner: the install steps for Arch Linux, screenshots of e
 
 ## Waits for the owner
 
-- The licence. Suggested: MIT.
 - Making the repo public, and any release.
 - Everything on X. The owner posts it. Pictures for it use sample data.

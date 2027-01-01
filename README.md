@@ -191,8 +191,9 @@ If you have a backup, copy it to `~/.local/share/burnglass/history.sqlite3`. Wit
 
 ## Licence
 
-<!-- LICENCE: the owner has not chosen one yet. Put its name and a link to the file LICENSE here. -->
-Not chosen yet.
+Copyright (C) 2026-2027 AmriArshad
+
+Burnglass is free software under the [GNU General Public License](LICENSE), version 3 or, if you prefer, any later version (`GPL-3.0-or-later`). You may use, study, change and share it. If you share it, changed or not, you must do so under the same licence and include the source code. It comes without any warranty.
 
 ## Credits
 

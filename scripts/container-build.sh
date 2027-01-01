@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Builds the Plasma 6 test image. Optional settings, all for networks that need them:
 #   HTTPS_PROXY            passed to the build, not stored in the image
 #   BURNGLASS_CA_FILE      a CA bundle to trust while packages download

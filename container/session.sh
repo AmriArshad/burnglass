@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs inside the container: starts Plasma on a virtual screen with only our widget in the
 # panel, and saves a screenshot to /out. Called by scripts/screenshot.sh, which sets the
 # variables. The repo is mounted read-only at /src.

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # All checks. A missing tool is a failure, never a skip.
 #   scripts/check.sh          everything (needs the container image)
 #   scripts/check.sh --quick  only the checks that need no container; not enough for a merge

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Installs Burnglass for this user, or updates it. Needs no root and no network.
 #   ./install.sh               install, or update when it is there already
 #   ./install.sh --uninstall   remove it; the token history stays

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Runs inside the container: installs, updates and removes the widget with Plasma's real tools.
 # tests/test_install.py has the other cases, with stand-ins for those tools.
 set -euo pipefail

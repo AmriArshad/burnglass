@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Shows the widget in a real Plasma 6 panel inside the container and saves a picture.
 # Fails when the widget's QML logs anything, so a clean run also means no QML errors.
 set -euo pipefail

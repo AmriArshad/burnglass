@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Entry script. Prints one JSON document; docs/data.md describes it.
 
 This file must stay readable for old Python versions, so that they can say what is wrong.
