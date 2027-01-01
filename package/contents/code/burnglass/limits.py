@@ -216,7 +216,7 @@ def _try(saved: _Saved, now: int, interval: int, force: bool) -> _Saved:
                     signed_in, plan = _auth_status(program, folder, _without_key(environment))
                     if signed_in or not last.signed_in:  # else keep the name that was known
                         state = replace(state, plan=plan)
-                    plan_at = now
+                    plan_at = None if signed_in is None else now  # no answer: ask again next time
             elif answer.has_report:
                 known = replace(known, signed_in=True)
                 raise _Failed("rate_limited" if answer.rate_limited else "no_report")
@@ -270,6 +270,13 @@ def _environment(program: str) -> dict[str, str]:
         filter(None, [os.path.dirname(program), environment.get("PATH") or os.defpath]))
     environment["DISABLE_AUTOUPDATER"] = "1"  # not in a run that may be stopped halfway
     return environment
+
+
+def login_environment(program: str, config_dir: str | None) -> dict[str, str]:
+    """For `claude auth login` in a terminal: it must use the same folder as the readings."""
+    environment = _environment(program)
+    environment.pop("CLAUDE_CONFIG_DIR", None)
+    return environment | ({"CLAUDE_CONFIG_DIR": config_dir} if config_dir else {})
 
 
 def _without_key(environment: dict[str, str]) -> dict[str, str]:

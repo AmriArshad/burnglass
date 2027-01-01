@@ -40,3 +40,5 @@ Each run installs the package with `kpackagetool6`, starts KWin (Wayland) and pl
 `--fits` fails when the drop-down is lower than its content, and `--saved 504x240` starts with a size that Plasma saved earlier. `python3 -m tests.support.small_home FOLDER` writes the home of a new user, whose history loads much faster than the sample data.
 
 `--home` copies a folder in as the home folder, for example with made-up logs in `.claude/projects/`. A fake `claude` command in `.local/bin/` is only found if the code looks there, because that folder is not in the container's `PATH`, and may be missing from Plasma's `PATH` on a real computer.
+
+The image has no terminal, so "Sign in" shows the command to copy. To see the real window, build another image on top of it with the package `konsole`, and name it in `BURNGLASS_IMAGE`.

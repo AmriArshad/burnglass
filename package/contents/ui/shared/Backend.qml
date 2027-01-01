@@ -19,6 +19,8 @@ Item {
     property bool historyLoaded: false
     // The `import` part of the last import, or null.
     property var importResult: null
+    // How the last sign-in in a terminal ended: {result, command}, or null. See docs/data.md.
+    property var signInResult: null
     // Everything that is wrong now: [{source, code, message}]
     readonly property var problems: joinProblems(reply, commandProblems, failures)
     // By command: set when the script itself could not run, crashed or gave no JSON.
@@ -60,6 +62,14 @@ Item {
     // Right after a sign-in, or when the user asks: does not wait for back-off.
     function checkLimitsNow() {
         request("limits", ["--force"]);
+    }
+
+    // Opens a terminal with Claude Code's own login. Runs until that ends, then reads the limits once.
+    function signIn() {
+        if (!running.includes("sign-in")) {
+            signInResult = null;
+            run("sign-in");
+        }
     }
 
     // Without a path the script looks in the usual place.
@@ -161,6 +171,13 @@ Item {
         if (command === "import-t3") {
             importResult = parsed.import;
         }
+        if (command === "sign-in") {
+            signInResult = parsed.sign_in;
+            // Only now: no other `claude` may run while this one changes the login.
+            if (signInResult && ["done", "failed", "no_claude"].includes(signInResult.result)) {
+                checkLimitsNow();
+            }
+        }
         if (historyWanted && (command === "scan" || command === "import-t3")) {
             loadHistory();
         }
@@ -216,6 +233,7 @@ Item {
         reply = null;
         history = null;
         historyLoaded = false;
+        signInResult = null;
         request("snapshot");
         if (historyWanted) {
             loadHistory();

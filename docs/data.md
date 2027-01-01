@@ -18,6 +18,7 @@ python3 package/contents/code/main.py history --sample normal | python3 -m json.
 | `scan` | Reads new log lines into the archive, then prints as `snapshot`. | slow the first time, then quick |
 | `limits` | Asks Claude Code for the limits if a reading is due, then prints as `snapshot`. | seconds |
 | `history` | `snapshot` plus the `history` part for the graph and totals. | quick, about 400 kB for a year |
+| `sign-in` | Opens the user's terminal with `claude auth login`, waits until that ended, then prints as `snapshot` plus `sign_in`. Reads no limits. | as long as the user needs, an hour at most |
 | `import-t3` | Imports T3 Code's history, then prints as `snapshot` plus `import`. | may be slow |
 
 | Option | Meaning |
@@ -106,6 +107,15 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
 - `days` runs from `first_day` to today without gaps; a day without use has zeros. When `first_day` is later than a period's `from`, the period is not complete, and the screen should say so.
 
 **`import`**, only from `import-t3`: `{ "days_added": 12, "first_day": "...", "last_day": "..." }`, or `null` when it failed. `command_problems` says why. Importing the same file again gives `days_added: 0` and the same two days. The days are those with Claude replies in the file, also when our own logs already had them.
+
+**`sign_in`**, only from `sign-in`: `{ "result": "done", "command": "~/.local/bin/claude auth login" }`, or `null` with sample data and after an error of ours. `command` is what the user can type instead; it may name a folder of theirs, so show it only to them and save it nowhere.
+
+| `result` | Meaning |
+| - | - |
+| `done`, `failed` | The login command ended with exit code 0, or with another one (also when the window was closed). Only the next reading says whether somebody is signed in. |
+| `no_terminal` | No terminal was found, or none showed a window in 30 seconds. |
+| `no_claude` | Claude Code is not installed any more. `command` is `null`. |
+| `waiting` | The window is still open after an hour. It stays open; the normal readings notice a later sign-in. |
 
 ### `setup`
 
@@ -223,6 +233,17 @@ The rules of `t3import.py`. The plan names the commit whose source this was read
 - **Private.** The file has paths, session ids and message ids. None of them leaves the module.
 - **Speed**, measured with a made-up file of a million replies (132 MB): 13 seconds and about 530 MB of memory.
 
+## How the sign-in window works
+
+The rules of `signin.py`. The script `sign_in_window.py` is its other half, and runs inside the terminal.
+
+- **Which terminal.** As KDE's own programs do it (KIO's `KTerminalLauncherJob`): the one chosen in the system settings (`TerminalService`, then `TerminalApplication`, asked with `kreadconfig6`), then Konsole. After that `xdg-terminal-exec` and other known ones. One that ends with an error before its window is there makes room for the next. One that is only slow does not, or there could be two windows.
+- **No shell.** Programs start from a list of words. Only the path of a private folder goes through the terminal; the rest is in a file there, because some terminals change words, and a terminal that is open already has its own environment.
+- **The same folder.** The login gets the `CLAUDE_CONFIG_DIR` that the readings have, or none.
+- **Noticing the end.** A named pipe in the private folder. Nothing is asked again and again, and no file of Claude Code is looked at. The widget then runs `limits --force` once.
+- **Closing the window** or Ctrl+C reaches the login. Our side waits for the login's own end before it reports, so no second `claude` starts while that one may still save.
+- **Own scope.** Where systemd runs the session, the terminal starts through `systemd-run --user --scope`. Without that, a restart of Plasma's shell would end the terminal too, with all other tabs that the user opened in it.
+
 ## Python modules
 
 All in `package/contents/code/burnglass/`. The types are in `contract.py`. The signatures in the stubs are the interface: keep them, or change this file in the same pull request.
@@ -235,6 +256,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `models.py` | feature 5 | `plain_id(model) -> str`, `undated_id(model) -> str`, `on_bedrock(model) -> bool` |
 | `cost.py` | feature 5 | `cost_of(model, tokens, day, band) -> Cost or None`, `price_table() -> dict` |
 | `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage] or None` |
+| `signin.py` | feature 9 | `open_window() -> dict`, the `sign_in` part; `window(folder)` for `sign_in_window.py` |
 | `t3import.py` | feature 10 | `import_history(path) -> dict`, the `import` part, plus `problems` that `cli.py` moves to `command_problems` |
 
 - **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. `cli.py` guards each call, also against bugs, which it reports as `internal`. When `limits.refresh` fails in this way, the problem is a command problem, and the document shows what `limits.load` returns. One exception: `cost_of` is called for every row and must never raise. It must return `None` instead. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` should not raise for a failed reading: it saves the problem in the `LimitState` with the last good meters.
@@ -265,7 +287,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `panel/` | feature 4 |
 | `popup/LimitsSection.qml`, `LimitRow.qml`, `TextButton.qml`, `TotalsSection.qml`, `ModelsSection.qml` | feature 7 |
 | `popup/HistorySection.qml`, `HistoryGraph.qml`, `ChoiceRow.qml`, `History.js` | feature 8 |
-| `popup/SetupView.qml` | feature 9 |
+| `popup/SetupView.qml`, `popup/SetupButton.qml` | feature 9 |
 | `config/ConfigGeneral.qml`, `../config/main.xml` | feature 11 |
 
 The drop-down's views get `required property Backend backend`. The panel view and the tooltip get their words from `panel/PanelSummary.qml`, which `main.qml` makes. Both read:
@@ -275,6 +297,7 @@ The drop-down's views get `required property Backend backend`. The panel view an
 - `backend.problems`, `backend.running` (names of the running commands), `backend.importResult`
 - `backend.now`: use this for every age. Sample data has its own fixed time.
 - `backend.loadHistory()`, `backend.importT3(path)`
+- `backend.signIn()`: runs `sign-in`, and `checkLimitsNow()` when the login ended. `backend.signInResult` is the `sign_in` part, `null` while it runs
 - `backend.checkLimitsNow()`: `limits --force`, for right after a sign-in and for a "try again" button. When a reading is running, this one follows it.
 
 **Text from outside.** Model names, scope names and labels come from Claude Code's files and server. Every `Text` or label that shows them must set `textFormat: Text.PlainText`, or QML may treat them as markup.

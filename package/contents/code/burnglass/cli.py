@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from . import archive, cost, limits, sample, t3import, tokens
+from . import archive, cost, limits, sample, signin, t3import, tokens
 from .contract import CONTRACT_VERSION, BurnglassError, LimitState, Problem
 from .days import local_day, plausible
 from .document import document, history
@@ -21,6 +21,7 @@ COMMANDS = {
     "scan": "read new log lines, then as snapshot; slow the first time",
     "limits": "ask Claude Code for the limits when a reading is due; takes seconds",
     "history": "snapshot plus periods and days for the graph; quick",
+    "sign-in": "open a terminal with Claude Code's own login; ends when that ended",
     "import-t3": "import T3 Code's history; may be slow",
 }
 
@@ -65,7 +66,7 @@ def run(args: argparse.Namespace) -> dict:
     now = int(time.time())
     problems: list[Problem] = []  # about what is saved
     command_problems: list[Problem] = []  # about the work that this command did
-    imported = None
+    imported = signed = None
 
     if args.sample:
         now = sample.NOW if args.now is None else args.now
@@ -78,6 +79,8 @@ def run(args: argparse.Namespace) -> dict:
             imported = _attempt("import", command_problems,
                                 partial(t3import.import_history, args.path), None)
             command_problems += (imported or {}).pop("problems", [])
+        if args.command == "sign-in":
+            signed = _attempt("sign_in", command_problems, signin.open_window, None)
         state = None
         if args.command == "limits":
             refresh = partial(limits.refresh, now, args.interval, args.opened, args.force)
@@ -110,6 +113,8 @@ def run(args: argparse.Namespace) -> dict:
         result["history"] = history(rows, today, price_of, prices)
     if args.command == "import-t3":
         result["import"] = imported
+    if args.command == "sign-in":
+        result["sign_in"] = signed
     return result
 
 
