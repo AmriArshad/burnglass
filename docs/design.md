@@ -102,7 +102,7 @@ Problems with setup replace the limits by a few words. After a sign-out the old 
 
 ## The drop-down (features 7, 8 and 9)
 
-28 grid units wide (about 500 pixels), at least 22, and both grow with a large font. As high as its content, up to 46 grid units and 90% of the screen, and never lower; then the whole content scrolls together, heading included, with no scrolling areas inside it. Aim for limits and graph without scrolling.
+28 grid units wide (about 500 pixels), at least 22, and both grow with a large font. As high as its content, up to 46 grid units and 90% of the screen, and never lower or higher; then the whole content scrolls together, heading included, with no scrolling areas inside it. Aim for limits and graph without scrolling.
 
 ```text
 Burnglass  Sample data                          read 2m ago

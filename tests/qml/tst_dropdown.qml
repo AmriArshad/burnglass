@@ -591,31 +591,50 @@ TestCase {
         }
     }
 
-    // Plasma sets the height to the preferred one each time a hint changes, and never lower than the
-    // lowest one. After that an old height can still come back, from before the history arrived.
+    // What Plasma does when a hint changes. It saves the height too, and after a restart it follows
+    // only the lowest and the highest one. In both cases an older height can still come back.
+    function follow(view) {
+        const layout = view.Layout;
+        layout.minimumHeightChanged.connect(() => view.height = Math.max(view.height, layout.minimumHeight));
+        layout.maximumHeightChanged.connect(() => view.height = Math.min(view.height, layout.maximumHeight));
+    }
+
     function test_an_old_height_does_not_stay() {
         const view = open();
         const wanted = view.Layout.preferredHeight;
         verify(wanted > 400);
-        compare(view.Layout.minimumHeight, wanted);  // or a low height that Plasma saved would win
-        const follow = () => {
-            view.height = Math.max(view.Layout.preferredHeight, view.Layout.minimumHeight);
-        };
-        view.Layout.minimumHeightChanged.connect(follow);
-        for (let i = 0; i < 3; i++) {
-            view.height = 300;
+        compare(view.Layout.minimumHeight, wanted);  // or a height that Plasma saved would win
+        compare(view.Layout.maximumHeight, wanted);
+        follow(view);
+        for (const old of [300, 1400, 300, 1400]) {
+            view.height = old;
             tryCompare(view, "height", wanted);
             view.asked = 0;  // as after any change of the content
         }
-        view.Layout.minimumHeightChanged.disconnect(follow);
-        // A screen that is really too low: it stops asking.
-        view.height = 290;
-        for (let height = 280; height > 180; height -= 10) {
+    }
+
+    function test_it_stops_asking_on_a_screen_that_is_too_low() {
+        const view = open();
+        const wanted = view.Layout.preferredHeight;
+        for (let height = 290; height > 180; height -= 10) {
             view.height = height;
             wait(1);
         }
-        verify(view.asked <= 4);
+        compare(view.asked, 4);
         compare(view.Layout.minimumHeight, wanted);
+        compare(view.Layout.maximumHeight, wanted);
+    }
+
+    function test_height_follows_the_history() {
+        const nothing = Object.assign(history(totals({}, 0, { models: [] })), { first_day: null });
+        const view = open((r, backend) => backend.history = nothing);
+        follow(view);
+        view.height = view.Layout.preferredHeight;
+        const low = view.height;
+        view.backend.history = history(usualPeriod());
+        tryVerify(() => view.height > low + 100 && view.height === view.Layout.preferredHeight);
+        view.backend.history = nothing;
+        tryCompare(view, "height", low);
     }
 
     function test_texts_do_not_touch() {
