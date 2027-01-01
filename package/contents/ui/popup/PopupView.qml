@@ -38,7 +38,7 @@ Rectangle {
     Layout.minimumHeight: Kirigami.Units.gridUnit * 12
     Layout.preferredWidth: Kirigami.Units.gridUnit * 28
         + Math.max(0, Mocha.textSize * 36 - Kirigami.Units.gridUnit * 28)  // room for a large font
-    Layout.preferredHeight: Math.min(content.implicitHeight + 2 * Mocha.margin, Kirigami.Units.gridUnit * 42)
+    Layout.preferredHeight: Math.min(content.implicitHeight + 2 * Mocha.margin, Kirigami.Units.gridUnit * 46)
 
     focus: true
     Keys.onPressed: event => {

@@ -94,7 +94,7 @@ Problems with setup replace the limits by a few words. After a sign-out the old 
 
 ## The drop-down (features 7, 8 and 9)
 
-28 grid units wide (about 500 pixels), at least 22, and wider when the font is large. As high as its content, up to 42 grid units; then the whole content scrolls together, heading included, with no scrolling areas inside it. Aim for limits and graph without scrolling.
+28 grid units wide (about 500 pixels), at least 22, and wider when the font is large. As high as its content, up to 46 grid units, and never higher than the screen; then the whole content scrolls together, heading included, with no scrolling areas inside it. Aim for limits and graph without scrolling.
 
 ```text
 Burnglass  Sample data                          read 2m ago
@@ -126,6 +126,8 @@ Sonnet 4.5      ■■■□□□□□□□     32%    198M         $88.00
 ───────────────────────────────────────────────────────────
 The history counts Claude Code on this computer only. ...
 ```
+
+Pictures: [the limits in each state](screenshots/dropdown-limits.png), [totals and models](screenshots/dropdown-totals.png).
 
 - **Limits.** The hourglass and the big number belong to the most pressing limit. The others follow in the server's order, each as one row with its bar. When every limit is unknown, the big number is a dash.
   - The hourglass takes up to a quarter of the width and is as high as the rows allow. Its frame is `subtext0`, so that the number stays the heaviest.
