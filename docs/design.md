@@ -90,6 +90,14 @@ In the panel the sizes follow its thickness, up to 2.3 times the user's font.
 
 Order: hourglass, 5-hour limit, weekly limit, a line, today's tokens. Another limit, such as one for a single model, joins only from the moment it is nearly used. When the widget itself is at least 40 pixels high (Plasma keeps a margin, so that is a panel of about 50), and in vertical panels, labels stand above the numbers. Narrow vertical panels leave out the percent sign to keep the digits big. The width stays the same while the numbers change; only another state changes it.
 
+The user can turn off each part: 5-hour limit, weekly limit, today's tokens, hourglass. One always stays. What that changes:
+
+- A limit that is turned off still joins from the moment it is nearly used, as the limit for a single model does. It can then never stop the work unseen.
+- The hourglass shows the most pressing limit of those in the panel, so that it fits the numbers beside it. Without any limit beside it, it shows the most pressing one of the 5-hour and the weekly limit.
+- The age of an old reading stands there when a limit or the hourglass is on.
+- Words about a broken setup always show. "No plan limits" is not a fault, and does not show when only the tokens are on.
+- The tooltip keeps everything.
+
 Problems with setup replace the limits by a few words. After a sign-out the old limits are then only in the tooltip and the drop-down. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
 
 ## The drop-down (features 7, 8 and 9)
@@ -141,3 +149,10 @@ The history counts Claude Code on this computer only. ...
 - **Setup** (`SetupView`): one sentence and one button.
   - Without a reading it takes the place of the limits, and has an hourglass without sand.
   - With an old reading (signed out, or Claude Code missing) it stands above the limits. They stay visible as old, and the only hourglass is theirs.
+
+## The settings window
+
+It looks like Plasma's own settings, not like the drop-down: Kirigami's form, the user's theme, no `Mocha`. Each group has one small explanation under it. The result of an import stands right below its buttons, can be closed, and "nothing new" counts as a success.
+
+![The settings window, light and dark](screenshots/settings.png)
+![The panel with parts turned off](screenshots/panel-choices.png)

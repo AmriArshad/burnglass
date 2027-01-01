@@ -279,4 +279,10 @@ The drop-down's views get `required property Backend backend`. The panel view an
 
 **Text from outside.** Model names, scope names and labels come from Claude Code's files and server. Every `Text` or label that shows them must set `textFormat: Text.PlainText`, or QML may treat them as markup.
 
+**Settings.** `config/main.xml` has the entries, and `config/ConfigGeneral.qml` needs a `cfg_X` and a `cfg_XDefault` for each. Plasma saves them on Apply; `main.qml` passes them on.
+
+- The settings window is another QML context and cannot reach the widget's backend. It has a `Backend` of its own with `automatic: false`, which runs nothing by itself: no scans, and never `claude`.
+- Only the import runs there, at once and without Apply. The widget gets no signal. It finds the new days in the archive with its next scan, at most two minutes later, and each time the drop-down opens.
+- An import goes on when its window is closed (checked in Plasma 6.7.5), but then nobody sees its result. Starting it again is harmless.
+
 `shared/Format.js` turns numbers and times into words. `shared/Mocha.qml` has the drop-down's colours, their meaning and the spacing; the panel must use `Kirigami.Theme` instead. [design.md](design.md) says how screens look, and which shared parts to use. The hidden setting `sampleState` turns on sample data.

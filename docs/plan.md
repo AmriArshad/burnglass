@@ -78,7 +78,7 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 - `usage` splits into input, cache read, cache write (5 minutes and 1 hour, which cost different amounts) and output, with thinking tokens inside output.
 - Checked on 31 December 2026 in the logs that Claude Code 2.1.358 wrote on the test machine, by structure only: the fields above are right, every line of a reply had the same `usage` there but its own `timestamp`, and `cache_creation_input_tokens` was the sum of the two kinds in `cache_creation`. Not checked: a real forked session, and logs of older versions.
 - Checked by running 2.1.358: `CLAUDE_CONFIG_DIR` is one folder. A comma, a colon or `~` in it is taken as part of the name. Without it, Claude Code uses `~/.claude`, also when `~/.config/claude` exists.
-- `CLAUDE_CONFIG_DIR` is often set in a shell's start file only, and Plasma may not have it then. The widget would read `~/.claude` in that case. Not solved.
+- `CLAUDE_CONFIG_DIR` is often set in a shell's start file only, and Plasma may not have it then. The widget would read `~/.claude` in that case. Plasma's own way solves it: a file such as `~/.config/plasma-workspace/env/claude.sh` with `export CLAUDE_CONFIG_DIR=...`, then log out and in. Checked with `startplasma-wayland` 6.7.5: what it starts has the variable. So there is no "Claude folder" setting: the log reader, the `claude` command and the sign-in terminal must all use the same folder, and with this file they do. The README should say so.
 - `usage` does not hold everything: tokens of an [advisor](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool), of a [compaction inside a request](https://platform.claude.com/docs/en/build-with-claude/compaction-threshold) and of a model that [another one took over from](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/server-side-fallback/pricing) are only in `usage.iterations`. Read in the API docs; not seen in a real log. T3 Code counts the advisor's too, but not the other two.
 - The [sessions page](https://code.claude.com/docs/en/sessions) says that the log format is internal and can change with any release. Claude Code can also shorten a log after a compaction (`CLAUDE_CODE_TRANSCRIPT_LOCAL_GC`), so a file can be rewritten.
 - Logs can be large. Remember how far each file was read, and read only what is new.
@@ -146,7 +146,7 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 - [x] 6. **History archive.** Lasting daily totals that survive deleted logs. Needs 2.
 - [ ] 7. **Drop-down: limits, totals and models.** Needs 3 and 5.
-- [x] 8. **Drop-down: history graph.** 1 month, 90 days, 1 year and all time, tokens or cost, with the exact number on hover. Built on sample data, then joined to 6.
+- [ ] 8. **Drop-down: history graph.** 1 month, 90 days, 1 year and all time, tokens or cost, with the exact number on hover. Built on sample data, then joined to 6.
 
 **Group D, side by side after C**
 

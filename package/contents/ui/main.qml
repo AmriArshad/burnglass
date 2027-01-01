@@ -19,6 +19,10 @@ PlasmoidItem {
     PanelSummary {
         id: panelSummary
         backend: source
+        wantSession: Plasmoid.configuration.panelSession
+        wantWeek: Plasmoid.configuration.panelWeek
+        wantTokens: Plasmoid.configuration.panelTokens
+        wantHourglass: Plasmoid.configuration.panelHourglass
     }
 
     toolTipMainText: panelSummary.title
