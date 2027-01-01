@@ -29,7 +29,7 @@ HARMLESS = [
     scan._NOREPLY, "org.kde.plasma.plasma5support 2.0", "sk-short", "\"cache_read_input_tokens\": 1234",
     "resolve(p).local/share", "version 10.2.1", "kwin@6.7: fine",
     "projects/-home-user-shop", "-made-up-project", "container/home-in", "--home-dir x", "small-home-page",
-    "/run/media/user/disk", "--no-session-persistence", "session_persistence_is_switched_off",
+    "/run/media/user/disk", "--no-session-persistence", "session_persistence_off", "session_thisNameHasNoNumber",
     "https://claude.ai/code", "12345+jane@users.noreply.github.com",
 ]
 
