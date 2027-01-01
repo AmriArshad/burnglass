@@ -16,7 +16,7 @@ A KDE Plasma 6 panel widget that shows how much of your Claude limits you have u
 
 Claude Code deletes its session logs after 30 days by default. Burnglass keeps its own history, so the graph goes on growing.
 
-![The panel: normal, nearly used, used up, old reading, not signed in, first reading, no Claude Code, no plan limits, and no token count](docs/screenshots/panel-states.png)
+![The panel: normal, nearly used, used up, old reading, not signed in, first reading, no Claude Code, Claude Code too old, no plan limits, and no token count](docs/screenshots/panel-states.png)
 
 ## What you need
 

@@ -212,6 +212,10 @@ TestCase {
             { tag: "first run", setup: "first_run", text: "First reading…", tokens: false },
             { tag: "missing", setup: "claude_missing", text: "Claude Code not found", tokens: false },
             { tag: "signed out", setup: "signed_out", text: "Not signed in", total: 5, tokens: true },
+            { tag: "too old", setup: "ready", problem: "claude_old", text: "Claude Code too old", total: 5, tokens: true },
+            { tag: "too old, first run", setup: "first_run", problem: "claude_old", text: "Claude Code too old", tokens: false },
+            { tag: "too old, was signed out", setup: "signed_out", problem: "claude_old", text: "Claude Code too old", tokens: false },
+            { tag: "missing, was too old", setup: "claude_missing", problem: "claude_old", text: "Claude Code not found", tokens: false },
             { tag: "no plan", setup: "ready", status: "no_plan", text: "No plan limits", tokens: true }
         ];
     }
@@ -221,6 +225,7 @@ TestCase {
             r.setup = data.setup;
             r.limits.status = data.status || "none";
             r.usage_today.tokens.total = data.total || 0;
+            r.problems = data.problem ? [{ source: "limits", code: data.problem, message: "m" }] : [];
         });
         compare(s.message.text, data.text);
         compare(s.showTokens, data.tokens);
@@ -228,6 +233,25 @@ TestCase {
         verify(shown.includes(data.text));
         verify(!shown.includes("5h"));
         compare(shown.includes("today"), data.tokens);
+    }
+
+    // Both need the user, so their words stand in place of an older reading.
+    function test_missing_or_old_claude_hides_an_older_reading() {
+        for (const [code, setup, text, brief] of [["claude_missing", "claude_missing", "Claude Code not found", "Set up"],
+                ["claude_old", "ready", "Claude Code too old", "Too old"]]) {
+            const s = normal(r => {
+                r.setup = setup;
+                r.problems = [{ source: "limits", code: code, message: "Words about it." }];
+            });
+            for (const vertical of [false, true]) {
+                const view = show(s, vertical, 32);
+                compare(texts(view), [vertical ? brief : text, "today", vertical ? "30M" : "29.9M"]);
+                verify(!glassOf(view).known);
+            }
+            verify(!s.showAge);
+            verify(s.tooltip.includes("42% used"));
+            verify(s.tooltip.includes("Words about it."));
+        }
     }
 
     function test_crash_and_loading() {
@@ -258,9 +282,12 @@ TestCase {
         verify(s.tokensOld);
         verify(s.tooltip.includes("or more (not up to date)"));
         for (const [problem, old] of [[{ source: "archive", code: "archive_unreadable" }, true],
-                [{ source: "tokens", code: "internal" }, true], [{ source: "tokens", code: "log_unreadable" }, false]]) {
+                [{ source: "tokens", code: "internal" }, true], [{ source: "tokens", code: "log_unreadable" }, true],
+                [{ source: "tokens", code: "bad_date" }, false]]) {
             const one = normal((r, backend) => backend.commandProblems = { scan: [problem] });
             compare(one.tokensOld, old, problem.code);
+            compare(one.tooltip.includes("or more (not up to date)"), old, problem.code);
+            compare(tokensOf(show(one, false, 32)).old, old, problem.code);
         }
         const later = normal((r, backend) => backend.clock = noon + 601);
         verify(later.tokensOld);
@@ -493,6 +520,25 @@ TestCase {
         compare(bottom("2m old"), bottom("29.9M"));
     }
 
+    function test_words_stand_on_the_line_of_the_tokens_data() {
+        return test_age_stands_on_the_line_of_the_others_data();
+    }
+
+    function test_words_stand_on_the_line_of_the_tokens(data) {
+        const view = show(make([], r => r.setup = "signed_out"), false, data.size);
+        const bottom = text => {
+            const figure = all(view, item => item instanceof Figure && item.text === text)[0];
+            return figure.mapToItem(view, 0, figure.height).y;
+        };
+        compare(bottom("Not signed in"), bottom("29.9M"));
+        // Alone, they are in the middle.
+        const alone = show(make([], r => r.setup = "first_run"), false, data.size);
+        const words = all(alone, item => item instanceof Figure && item.text !== "")[0];
+        alone.summary.wantTokens = false;
+        wait(20);
+        verify(Math.abs(words.mapToItem(alone, 0, words.height / 2).y - alone.height / 2) <= 1);
+    }
+
     // --- How it fits
 
     function test_width_does_not_jump_data() {
@@ -531,9 +577,10 @@ TestCase {
             });
         const missing = make([], r => r.setup = "claude_missing");
         const signedOut = make([], r => r.setup = "signed_out");
+        const tooOld = make([], r => r.problems = [{ source: "limits", code: "claude_old", message: "m" }]);
         const fresh = make([limitOf("session", 100, "reached"), limitOf("weekly_all", 100, "reached"),
             limitOf("weekly_scoped", 100, "reached")], r => r.usage_today.tokens.total = 999400000);
-        for (const summary of [full, fresh, missing, signedOut]) {
+        for (const summary of [full, fresh, missing, signedOut, tooOld]) {
             const view = show(summary, data.vertical, data.size, { userFont: Qt.font({ pointSize: data.points }) });
             verify(texts(view).length > 0);
             for (const text of all(view, item => item instanceof Text && item.text !== "")) {

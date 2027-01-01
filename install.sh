@@ -61,13 +61,13 @@ fingerprint() {
 # The new version is copied and tried in a hidden folder beside the widget. Only then it takes
 # the place of the old one, and the old one comes back when anything fails. kpackagetool6 is not
 # used for this: it deletes the old version first, and when that is a link, what it points to.
-work="" placing=0
+work="" old="" placing=0
 clean_up() {
     local status=$?
     trap '' INT TERM HUP
     if [ $status != 0 ] && [ -n "$work" ]; then
         if [ $placing = 1 ]; then rm -rf "$target"; fi
-        if exists "$work/old"; then mv -T "$work/old" "$target"; fi
+        if exists "$old"; then mv -T "$old" "$target"; fi
         if [ -f "$work/old-icon" ]; then
             mv -T "$work/old-icon" "$icon"
         elif [ $placing = 1 ] && [ -f "$icon" ]; then
@@ -94,12 +94,10 @@ save_icon() {
     fi
 }
 
-make_work_folder() {
-    mkdir -p "$widgets"
+clean_up_at_the_end() {
     trap clean_up EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
-    work=$(mktemp -d "$widgets/.burnglass-install.XXXXXX")
 }
 
 # A run that could not clean up, for example when the power went out
@@ -107,7 +105,8 @@ clean_up_earlier() {
     local folder
     for folder in "$widgets"/.burnglass-install.*; do
         exists "$folder" || continue  # there is none
-        if exists "$folder/old" && ! exists "$target"; then mv -T "$folder/old" "$target"; fi
+        # A link is a widget that --uninstall moved away. What it leads to is not ours.
+        if [ ! -L "$folder" ] && exists "$folder/old" && ! exists "$target"; then mv -T "$folder/old" "$target"; fi
         rm -rf "$folder"
     done
 }
@@ -129,7 +128,10 @@ install_widget() {
         return
     fi
 
-    make_work_folder
+    mkdir -p "$widgets"
+    clean_up_at_the_end
+    work=$(mktemp -d "$widgets/.burnglass-install.XXXXXX")
+    old=$work/old
     cp -R "$source" "$work/new"
     cp "$source/contents/icons/burnglass.svg" "$work/icon"
     chmod -R u+w "$work/new"  # a copy of a read-only folder could not be cleaned up
@@ -138,7 +140,7 @@ install_widget() {
         die "The new version does not run on this computer."
 
     mkdir -p "$(dirname "$icon")"
-    if [ $updating = 1 ]; then mv -T "$target" "$work/old"; fi
+    if [ $updating = 1 ]; then mv -T "$target" "$old"; fi
     save_icon
     placing=1
     mv -T "$work/new" "$target"
@@ -166,10 +168,15 @@ uninstall_widget() {
         clean_up_earlier
     fi
     if exists "$target"; then
-        make_work_folder
-        mv -T "$target" "$work/old"
-        save_icon
+        # Only a name changes until the icon is gone, so this needs no space on a full disk.
+        clean_up_at_the_end
+        work=$widgets/.burnglass-install.removed
+        old=$work
+        mv -T "$target" "$old"
+        trap '' INT TERM HUP  # without the icon there is no way back, so now it goes to the end
         rm -f "$icon"
+        work=""
+        rm -rf "$old"
         say "Burnglass is removed." "" \
             "If it is still in your panel: right-click the panel, choose \"Show Panel Configuration\"," \
             "move the pointer over Burnglass, and choose \"Remove\"."

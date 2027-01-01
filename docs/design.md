@@ -53,8 +53,9 @@ Green, yellow and red in bars and sand mean a level and nothing else. So the san
 | Not known, or the window has reset | `–` | a dot for each block | no sand, paler frame |
 
 - A bar never looks full below 100%, and never empty above 0%.
+- Only time makes a reading grey. After a sign-out the last reading keeps its colours and its age ("read 2m ago"), and turns grey when it gets old.
 - After `resets_at` the old percent is not shown at all.
-- A token count that is behind is paler. Yesterday's count is never shown as today's.
+- A token count that may be behind is paler, also when some of the logs cannot be read. Yesterday's count is never shown as today's.
 
 ## Type
 
@@ -79,7 +80,7 @@ In the panel the sizes follow its thickness, up to 2.3 times the user's font.
 ## Words
 
 - Short, plain and in sentence case: "5-hour limit", "Weekly limit", "today". Panel labels: "5h", "week", "today".
-- Say what is: "Not signed in", "Claude Code not found", "No plan limits", "has reset since the last reading".
+- Say what is: "Not signed in", "Claude Code not found", "Claude Code too old", "No plan limits", "has reset since the last reading".
 - Percent is always "used", never "left".
 - Ages: "read 2m ago". Old ones begin with "Old reading".
 - Never a daily percentage. Today is a token count, "on this computer".
@@ -98,7 +99,7 @@ The user can turn off each part: 5-hour limit, weekly limit, today's tokens, hou
 - Words about a broken setup always show. "No plan limits" is not a fault, and does not show when only the tokens are on.
 - The tooltip keeps everything.
 
-Problems with setup replace the limits by a few words. After a sign-out the old limits are then only in the tooltip and the drop-down. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
+Problems with setup replace the limits by a few words, on the same line as the token count. After a sign-out the old limits are then only in the tooltip and the drop-down. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
 
 ## The drop-down (features 7, 8 and 9)
 
@@ -159,7 +160,7 @@ Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each s
   - Three small blocks below say how far the user is: Claude Code, sign-in, first reading. Full is done, a frame is now, dim comes later. Only without an old reading.
   - While setup explains what is wrong, the same problem is not also shown in the heading. After a sign-in it says so once, above the limits, until the drop-down closes.
   - Without a reading it takes the place of the limits, and has an hourglass without sand.
-  - With an old reading (signed out, or Claude Code missing) it stands above the limits. They stay visible as old, and the only hourglass is theirs.
+  - With an earlier reading (signed out, or Claude Code missing or too old) it stands above the limits. They stay visible with their age, and the only hourglass is theirs.
 
 ## The settings window
 

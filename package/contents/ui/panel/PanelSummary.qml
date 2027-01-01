@@ -58,9 +58,14 @@ QtObject {
             return backend.problems.length > 0
                 ? { text: i18n("Not working"), brief: i18nc("very short", "Error"), alert: true } : null;
         }
-        switch (reply.setup) {
-        case "claude_missing":
+        if (reply.setup === "claude_missing") {
             return { text: i18n("Claude Code not found"), brief: i18nc("very short", "Set up"), alert: true };
+        }
+        // Before the sign-in, as in the drop-down: an old version cannot say who is signed in.
+        if (problemsOf("limits").some(p => p.code === "claude_old")) {
+            return { text: i18n("Claude Code too old"), brief: i18nc("very short", "Too old"), alert: true };
+        }
+        switch (reply.setup) {
         case "signed_out":
             return { text: i18n("Not signed in"), brief: i18nc("very short", "Sign in"), alert: true };
         case "first_run":
@@ -74,11 +79,12 @@ QtObject {
     }
 
     // --- Today's tokens
-    // The count is not moving with the logs any more: nothing answered for a while, or reading
-    // the logs fails as a whole.
+    // The count may be behind the logs: nothing answered for a while, or the logs, or some of
+    // them, could not be read.
     readonly property bool tokensOld: reply !== null && (now - reply.generated_at > 600
         || "scan" in backend.failures
-        || (backend.commandProblems.scan || []).some(p => p.code === "internal" || p.source === "archive"))
+        || (backend.commandProblems.scan || []).some(p => p.source === "archive"
+            || p.code === "internal" || p.code === "log_unreadable"))
     readonly property var tokens: {
         if (!reply || !reply.usage_today || dayOf(reply.generated_at) !== dayOf(now)) {
             return null;  // not known, or it is yesterday's

@@ -401,7 +401,9 @@ TestCase {
         const shown = numbers(view);
         compare(shown["Estimated cost, partial"], "≥$1,001");
         compare(shown["Estimated cache savings"], "−$2.50");
-        verify(has(view, "leaves out 64.0M tokens"));
+        verify(has(view, "The cost and the savings leave out 64.0M tokens"));
+        period.cost = { usd: 1001.99, cache_savings_usd: null, partial: true, unpriced_tokens: 64e6 };
+        verify(has(open((r, backend) => backend.history = history(period)), "The cost leaves out 64.0M tokens"));
         period.cost = { usd: null, cache_savings_usd: null, partial: true, unpriced_tokens: 1e9 };
         const none = open((r, backend) => backend.history = history(period));
         compare(numbers(none)["Estimated cost"], "no price");

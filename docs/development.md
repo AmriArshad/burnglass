@@ -23,7 +23,20 @@ A missing tool is a failure, not a skip. The checks run in four lanes side by si
 
 - Python tests are in `tests/test_*.py`. `tests/support/log_tree.py` writes a made-up Claude Code folder and knows the right totals for it.
 - QML tests are in `tests/qml/tst_*.qml`.
-- The scan covers files, history and commit messages. It tells you where a match is, not what it is. Commit first and it is in the history, so run the quick checks before a commit.
+- The personal data scan covers files and their names, the history, commit messages, tags and the notes inside PNG pictures. It tells you where a match is, not what it is. Commit first and it is in the history, so run the quick checks before a commit. It cannot see what a picture shows.
+- Tests with the real `claude` command run only in a container, never directly on your computer: there they could use or damage your own sign-in. The tests in `tests/` use a made-up `claude`.
+
+## Before you commit and push
+
+Commits are public, so the scan accepts only addresses that GitHub gives you to hide your own. You find yours on GitHub under Settings, Emails:
+
+```sh
+git config user.email "NUMBER+NAME@users.noreply.github.com"
+```
+
+Do not add `Co-Authored-By` lines. The scan refuses them, because they often hold a real address.
+
+`scripts/check.sh` turns on a git hook for this folder. It runs the quick checks before every push and stops the push when they fail. On a branch whose name starts with `wip/` it runs only the scan.
 
 ## The installer
 

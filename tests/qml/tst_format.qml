@@ -67,8 +67,9 @@ TestCase {
         verify(!Format.isStale({stale_at: null}, 5));
         verify(!Format.isStale({stale_at: 100}, 99));
         verify(Format.isStale({stale_at: 100}, 100));
-        compare(Format.resets({resets_at: 100}, 100), "has reset since");
+        verify(!Format.hasReset({resets_at: null}, 100));
+        verify(!Format.hasReset({resets_at: 101}, 100));
+        verify(Format.hasReset({resets_at: 100}, 100));
         compare(Format.resets({resets_at: 700}, 100), "resets in 10m");
-        compare(Format.resets({resets_at: null}, 100), "");
     }
 }
