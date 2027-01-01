@@ -53,6 +53,7 @@ Green, yellow and red in bars and sand mean a level and nothing else. So the san
 | Not known, or the window has reset | `–` | a dot for each block | no sand, paler frame |
 
 - A bar never looks full below 100%, and never empty above 0%.
+- Only time makes a reading grey. After a sign-out the last reading keeps its colours and its age ("read 2m ago"), and turns grey when it gets old.
 - After `resets_at` the old percent is not shown at all.
 - A token count that may be behind is paler, also when some of the logs cannot be read. Yesterday's count is never shown as today's.
 
@@ -159,7 +160,7 @@ Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each s
   - Three small blocks below say how far the user is: Claude Code, sign-in, first reading. Full is done, a frame is now, dim comes later. Only without an old reading.
   - While setup explains what is wrong, the same problem is not also shown in the heading. After a sign-in it says so once, above the limits, until the drop-down closes.
   - Without a reading it takes the place of the limits, and has an hourglass without sand.
-  - With an old reading (signed out, or Claude Code missing) it stands above the limits. They stay visible as old, and the only hourglass is theirs.
+  - With an earlier reading (signed out, or Claude Code missing or too old) it stands above the limits. They stay visible with their age, and the only hourglass is theirs.
 
 ## The settings window
 
