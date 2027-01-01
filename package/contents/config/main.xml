@@ -4,6 +4,22 @@
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
     <kcfgfile name=""/>
     <group name="General">
+        <entry name="panelSession" type="Bool">
+            <label>Show the 5-hour limit in the panel</label>
+            <default>true</default>
+        </entry>
+        <entry name="panelWeek" type="Bool">
+            <label>Show the weekly limit in the panel</label>
+            <default>true</default>
+        </entry>
+        <entry name="panelTokens" type="Bool">
+            <label>Show today's tokens in the panel</label>
+            <default>true</default>
+        </entry>
+        <entry name="panelHourglass" type="Bool">
+            <label>Show the hourglass in the panel</label>
+            <default>true</default>
+        </entry>
         <entry name="limitMinutes" type="Int">
             <label>Minutes between limit readings</label>
             <default>5</default>
