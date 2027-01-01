@@ -15,7 +15,8 @@ You are the lead. Work like a team in a company, and continue until every featur
 
 Do not push features directly to `main`. All agents use one GitHub account, so GitHub cannot record an approval. A review comment that starts with `Review: clean` is the approval.
 
-A pull request says briefly what a user sees before and after, why it changed, how it was tested, and what was not tested. Add screenshots when the screen changes.
+<!-- memory-bank: code rules (its show.sh looks for this line) -->
+One pull request holds one feature, with one commit for each subtask. Small changes join it. Each pull request has: What, Why, Tested, Not tested. Add screenshots when the screen changes (link them as `https://github.com/…/blob/<commit>/<file>?raw=true`).
 
 ## Rules
 
