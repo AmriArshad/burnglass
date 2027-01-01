@@ -28,7 +28,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from . import store
+from . import scope, store
 from .contract import BurnglassError, LimitState, Meter, Problem
 
 FILE = "limits.json"
@@ -332,9 +332,10 @@ def _run(
     """
     deadline = time.monotonic() + seconds  # this clock stands still while the computer sleeps
     try:
-        process = subprocess.Popen(
-            command, cwd=folder, env=environment, start_new_session=True,
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        # A restart of Plasma's shell must not stop it either, so it runs outside the shell's group.
+        process = scope.start(
+            command, "Burnglass asks Claude Code for its limits",
+            cwd=folder, env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError as error:
         raise _Failed("claude_failed") from error
     output, too_much = bytearray(), False

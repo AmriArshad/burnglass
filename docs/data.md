@@ -252,6 +252,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | - | - | - |
 | `contract.py`, `days.py`, `store.py`, `document.py`, `cli.py`, `sample.py` | feature 1 | shared; keep changes small |
 | `tokens.py` | feature 2 | `scan(claude_dir, marks) -> ScanResult` |
+| `scope.py` | feature 3 | `start(command, description, **options) -> Popen`: a program that a restart of Plasma's shell does not end |
 | `limits.py` | feature 3 | `load(now) -> LimitState`, `refresh(now, interval, opened, force) -> LimitState` |
 | `models.py` | feature 5 | `plain_id(model) -> str`, `undated_id(model) -> str`, `on_bedrock(model) -> bool` |
 | `cost.py` | feature 5 | `cost_of(model, tokens, day, band) -> Cost or None`, `price_table() -> dict` |
