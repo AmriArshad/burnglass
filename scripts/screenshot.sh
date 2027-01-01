@@ -71,10 +71,10 @@ status=0
 [ "$status" = 0 ] || { echo "screenshot: the session failed" >&2; exit 1; }
 
 # Any line that names one of our files is an error or a forgotten console.log. The last
-# patterns are errors that Plasma reports without the file. Two lines are not ours: the install
-# message, and what Plasma's settings window logs for every widget (its own clock too).
+# patterns are errors that Plasma reports without the file. One line is not ours: what Plasma's
+# settings window logs for every widget (its own clock too).
 if grep -nE 'burnglass/+contents/|burnglass.*(error|fail)|(error|fail).*burnglass|(Reference|Type|Syntax|Range)Error|is not a type|is not installed' \
-    "$work/session.log" | grep -vE 'Successfully installed|/ui/config/.*Created graphical object was not placed' >&2; then
+    "$work/session.log" | grep -vE '/ui/config/.*Created graphical object was not placed' >&2; then
     echo "screenshot: the widget logged the lines above" >&2
     exit 1
 fi

@@ -4,7 +4,7 @@
         "Authors": [{ "Name": "AmriArshad" }],
         "Category": "System Information",
         "Description": "Shows your Claude limits and token history",
-        "Icon": "chronometer",
+        "Icon": "com.github.amriarshad.burnglass",
         "Id": "com.github.amriarshad.burnglass",
         "Name": "Burnglass",
         "Version": "0.1.0",

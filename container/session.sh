@@ -40,7 +40,7 @@ wait_for() { # seconds, text, command...
 }
 
 # A real install, as a user does it.
-kpackagetool6 --type Plasma/Applet --install /src/package >"$log" 2>&1 || fail "the widget did not install"
+/src/install.sh >"$log" 2>&1 || fail "the widget did not install"
 
 case $THEME in
     light) scheme=BreezeLight look=org.kde.breeze.desktop ;;

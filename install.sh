@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Installs Burnglass for this user, or updates it. Needs no root and no network.
+#   ./install.sh               install, or update when it is there already
+#   ./install.sh --uninstall   remove it; the token history stays
+set -euo pipefail
+
+id=com.github.amriarshad.burnglass
+# The folders that Plasma finds python3 in. A newer python3 that only the shell knows does not
+# help the widget.
+system_path=/usr/local/bin:/usr/bin:/bin
+
+usage() {
+    cat <<'EOF'
+Usage: ./install.sh              install Burnglass for this user, or update it
+       ./install.sh --uninstall  remove it; the token history stays
+
+It works for your user only and needs no root rights.
+EOF
+}
+
+say() { printf '%s\n' "$@"; }
+die() {
+    printf 'install: %s\n' "$@" >&2
+    exit 1
+}
+
+exists() { [ -e "$1" ] || [ -L "$1" ]; }  # also a link that leads nowhere
+
+# Everything that is missing, so that one run tells it all.
+check_system() {
+    local missing=() tool version python
+    for tool in plasmashell kpackagetool6; do
+        command -v "$tool" >/dev/null || missing+=("$tool was not found. Burnglass needs KDE Plasma 6. Arch Linux has it in the package $([ $tool = plasmashell ] && echo plasma-workspace || echo kpackage).")
+    done
+    if command -v plasmashell >/dev/null; then
+        # "minimal" works without a screen, for example over SSH.
+        version=$(QT_QPA_PLATFORM=minimal timeout 20 plasmashell --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1) || true
+        case $version in
+            "") say "Note: the version of Plasma is not known. Burnglass needs Plasma 6." ;;
+            [1-5].*) missing+=("This is Plasma $version. Burnglass needs Plasma 6.") ;;
+        esac
+    fi
+    python=$(PATH=$system_path:$PATH && command -v python3) || true
+    if [ -z "$python" ]; then
+        missing+=("python3 was not found. Burnglass needs Python 3.11 or newer. Arch Linux has it in the package python.")
+    elif ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; then
+        missing+=("$python is too old. Burnglass needs Python 3.11 or newer.")
+    elif ! "$python" -c 'import sqlite3' 2>/dev/null; then
+        missing+=("$python has no SQLite, which the token history needs. Arch Linux: install the package sqlite. Elsewhere look for a package such as python3-sqlite3.")
+    fi
+    [ ${#missing[@]} = 0 ] || die "${missing[@]}" "Nothing was changed."
+    python3=$python
+}
+
+# One line for the content of a folder, without what Python leaves there.
+fingerprint() {
+    (cd "$1" && find . -name __pycache__ -prune -o -type f -print0 | LC_ALL=C sort -z |
+        xargs -0 sha256sum | sha256sum)
+}
+
+# The new version is copied and tried in a hidden folder beside the widget. Only then it takes
+# the place of the old one, and the old one comes back when anything fails. kpackagetool6 is not
+# used for this: it deletes the old version first, and when that is a link, what it points to.
+work="" placing=0
+clean_up() {
+    local status=$?
+    trap '' INT TERM HUP
+    if [ $status != 0 ] && [ -n "$work" ]; then
+        if [ $placing = 1 ]; then rm -rf "$target"; fi
+        if exists "$work/old"; then mv -T "$work/old" "$target"; fi
+        say "install: it did not work, so everything is as it was before." >&2
+    fi
+    if [ -n "$work" ]; then rm -rf "$work"; fi
+}
+
+make_work_folder() {
+    mkdir -p "$widgets"
+    trap clean_up EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
+    work=$(mktemp -d "$widgets/.burnglass-install.XXXXXX")
+}
+
+# A run that could not clean up, for example when the power went out
+clean_up_earlier() {
+    local folder
+    for folder in "$widgets"/.burnglass-install.*; do
+        exists "$folder" || continue  # there is none
+        if exists "$folder/old" && ! exists "$target"; then mv -T "$folder/old" "$target"; fi
+        rm -rf "$folder"
+    done
+}
+
+install_widget() {
+    local updating=0 version
+    [ -f "$source/metadata.json" ] && [ -f "$source/contents/code/main.py" ] ||
+        die "The folder package is missing beside install.sh. Run it from a full copy of Burnglass."
+    check_system
+    version=$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$source/metadata.json")
+    if exists "$target"; then updating=1; fi
+
+    if [ -d "$target" ] && [ -f "$icon" ] &&
+        [ "$(cat "$source/contents/icons/burnglass.svg")" = "$(cat "$icon")" ] &&
+        [ "$(fingerprint "$source")" = "$(fingerprint "$target")" ]; then
+        say "Burnglass $version is already installed, and nothing has changed."
+        return
+    fi
+
+    make_work_folder
+    cp -R "$source" "$work/new"
+    cp "$source/contents/icons/burnglass.svg" "$work/icon"
+    find "$work/new" -name __pycache__ -prune -exec rm -rf {} +
+    PYTHONDONTWRITEBYTECODE=1 "$python3" "$work/new/contents/code/main.py" snapshot --sample normal >/dev/null ||
+        die "The new version does not run on this computer."
+
+    mkdir -p "$(dirname "$icon")"
+    if [ $updating = 1 ]; then mv -T "$target" "$work/old"; fi
+    placing=1
+    mv -T "$work/new" "$target"
+    kpackagetool6 --type Plasma/Applet --show "$id" >/dev/null 2>&1 ||
+        die "Plasma does not accept the widget."
+    mv -T "$work/icon" "$icon"
+
+    if [ $updating = 1 ]; then
+        say "Burnglass is updated to $version." "" \
+            "If it is in your panel, the old version still runs there. Log out and in again to see the new one."
+    else
+        say "Burnglass $version is installed." "" \
+            "Add it to your panel:" \
+            "  1. Right-click the panel and choose \"Add or Manage Widgets…\"." \
+            "  2. Search for Burnglass, and drag it to the panel. If it is not there," \
+            "     close the list and open it again." \
+            "  3. Click it. It shows what to do next."
+    fi
+}
+
+uninstall_widget() {
+    if exists "$target"; then
+        make_work_folder
+        mv -T "$target" "$work/old"
+        rm -f "$icon"
+        say "Burnglass is removed." "" \
+            "If it is still in your panel: right-click the panel, choose \"Show Panel Configuration\"," \
+            "move the pointer over Burnglass, and choose \"Remove\"."
+    else
+        rm -f "$icon"
+        say "Burnglass is not installed."
+    fi
+    if [ -e "$data/burnglass" ]; then
+        say "" "Your token history is still there, in case you come back:" "  $data/burnglass" \
+            "To delete it too: rm -r $(printf %q "$data/burnglass")"
+    fi
+}
+
+main() {
+    local action=install_widget
+    case ${1:-} in
+        "") ;;
+        --uninstall) action=uninstall_widget ;;
+        -h | --help) usage; exit ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    [ $# -le 1 ] || { usage >&2; exit 2; }
+    [ "$(id -u)" != 0 ] || die "Run this as your own user, without sudo. Burnglass is installed for one user."
+
+    source=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/package
+    # As Qt and Plasma do it: a relative XDG_DATA_HOME does not count.
+    data=${XDG_DATA_HOME:-}
+    [[ $data = /* ]] || data=${HOME:?}/.local/share
+    widgets=$data/plasma/plasmoids
+    target=$widgets/$id
+    icon=$data/icons/hicolor/scalable/apps/$id.svg
+    clean_up_earlier
+    $action
+}
+
+# In one piece, so that an update of this file while it runs changes nothing.
+main "$@"
+exit

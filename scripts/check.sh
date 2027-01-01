@@ -36,13 +36,14 @@ in_container() {
 export PYTHONDONTWRITEBYTECODE=1
 step "Python tests" python3 -W error -m unittest discover -s tests -t .
 step "Personal data" python3 scripts/scan_personal.py
-for script in scripts/*.sh container/*.sh; do step "Syntax of $script" bash -n "$script"; done
+for script in install.sh scripts/*.sh container/*.sh; do step "Syntax of $script" bash -n "$script"; done
 
 if [ $quick = 0 ]; then
     if command -v "$engine" >/dev/null && "$engine" image inspect "$image" >/dev/null 2>&1; then
         step "Python tests in the container" in_container python3 -W error -m unittest discover -s tests -t .
         step "QML lint" in_container python3 scripts/lint_qml.py
         step "QML tests" in_container tests/qml/run.sh
+        step "Install, update and remove" in_container container/install-test.sh
         step "The widget in a real panel" scripts/screenshot.sh --view popup --out build/check/popup.png
         step "The settings window" scripts/screenshot.sh --view settings --out build/check/settings.png
     else
