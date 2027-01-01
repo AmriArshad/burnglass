@@ -269,12 +269,64 @@ class Install(unittest.TestCase):
             self.stand_in(name, f'''to="${{!#}}" from="${{@: -2:1}}"
 if [ "$from" = "{self.icon}" ]; then : >"$to"; echo "no space left" >&2; exit 1; fi
 exec /usr/bin/{name} "$@"''')
-        for options in ([], ["--uninstall"]):
-            with self.subTest(options=options):
-                self.assertIn("as it was before", self.run_it(*options, code=1))
-                self.assertEqual(self.icon.read_bytes(), icon)
-                self.assertTrue((self.widget / "metadata.json").exists())
+        self.assertIn("as it was before", self.run_it(code=1))
+        self.assertEqual(self.icon.read_bytes(), icon)
+        self.assertTrue((self.widget / "metadata.json").exists())
+        self.assert_tidy()
+
+    def test_uninstall_works_on_a_full_disk(self):
+        self.run_it()
+        for name in ("cp", "mkdir", "mktemp"):
+            self.stand_in(name, f'[ "$*" = "-p {self.data}" ] && exit; echo "no space left" >&2; exit 1')
+        said = self.run_it("--uninstall")
+        self.assertIn("is removed", said)
+        self.assertNotIn("no space left", said)
+        self.assertFalse(self.widget.exists())
+        self.assertFalse(self.icon.exists())
+        self.assert_tidy()
+
+    def test_uninstall_that_fails_changes_nothing(self):
+        self.run_it()
+        before = self.files(self.data)
+        on_icon = f'if [ "${{!#}}" = "{self.icon}" ]; then'
+        for name, code, status in (
+            ("mv", "echo no >&2; exit 1", 1),
+            ("rm", f'{on_icon} echo no >&2; exit 1; fi; exec /usr/bin/rm "$@"', 1),
+            # Stopped between the two steps
+            ("mv", f'/usr/bin/mv "$@"; [ -e "{self.widget}" ] || kill -TERM $PPID', 143),
+        ):
+            with self.subTest(name=name, code=code):
+                self.stand_in(name, code)
+                self.assertIn("as it was before", self.run_it("--uninstall", code=status))
+                self.assertEqual(self.files(self.data), before)
                 self.assert_tidy()
+                (self.bin / name).unlink()
+
+    def test_uninstall_goes_to_the_end_once_the_icon_is_gone(self):
+        for what in ("stopped", "nowhere to print"):
+            with self.subTest(what):
+                self.run_it()
+                if what == "stopped":
+                    self.stand_in("rm", f'/usr/bin/rm "$@"; [ "${{!#}}" != "{self.icon}" ] || kill -TERM $PPID')
+                    self.assertIn("is removed", self.run_it("--uninstall"))
+                    (self.bin / "rm").unlink()
+                else:
+                    with open("/dev/full", "w") as full:
+                        done = subprocess.run(self.command("--uninstall"), env=self.environment(),
+                                              stdout=full, stderr=subprocess.PIPE, text=True)
+                    self.assertNotIn("as it was before", done.stderr)
+                self.assertFalse(self.widget.exists())
+                self.assertFalse(self.icon.exists())
+                self.assert_tidy()
+
+    def test_after_a_power_cut_while_removing_a_link(self):
+        theirs = self.root / "work"
+        (theirs / "old").mkdir(parents=True)
+        self.widget.parent.mkdir(parents=True)
+        (self.widget.parent / ".burnglass-install.removed").symlink_to(theirs)
+        self.run_it("--uninstall")
+        self.assertTrue((theirs / "old").exists())
+        self.assert_tidy()
 
     def test_runs_at_the_same_time(self):
         self.stand_in("kpackagetool6", "sleep 0.1")
