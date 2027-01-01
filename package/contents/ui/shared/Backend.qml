@@ -87,9 +87,7 @@ Item {
     }
 
     function run(command, options) {
-        // No reading starts beside a login: both can change it. One follows when the login ends.
-        // The script checks this too, for logins that another widget opened.
-        if (running.includes(command) || command === "limits" && running.includes("sign-in")) {
+        if (running.includes(command)) {
             return;
         }
         running = running.concat(command);

@@ -247,6 +247,61 @@ TestCase {
         compare(scene.backend.log, [data.main === "Sign in" ? "sign-in" : "limits --force"]);
     }
 
+    // Nobody asked Claude Code, so the view must not say what it "says".
+    function test_a_window_that_is_still_open() {
+        const scene = make("signed_out", "signed_out", {}, { sign_in_open: true });
+        compare(textOf(scene, "title"), "Not signed in");
+        compare(textOf(scene, "text"), "A sign-in window is still open. Finish there, or open a new one.");
+        compare(textOf(scene, "main"), "Sign in");
+        scene.backend.opened();
+        scene.backend.finish("limits", 0, answer("signed_out", "signed_out", {}, { sign_in_open: true }));
+        verify(textOf(scene, "text").startsWith("A sign-in window is still open."));
+        // Now somebody asks.
+        press(scene, "again");
+        scene.backend.finish("limits", 0, answer("signed_out", "signed_out", {}, { sign_in_open: true }));
+        compare(textOf(scene, "text"), "Claude Code still says that nobody is signed in.");
+    }
+
+    function test_check_again_beside_our_own_window() {
+        const scene = make("signed_out", "signed_out");
+        press(scene, "main");
+        press(scene, "again");
+        compare(scene.backend.log, ["sign-in", "limits --force"]);
+        scene.backend.finish("limits", 0, answer("signed_out", "signed_out", {}, { sign_in_open: true }));
+        compare(textOf(scene, "title"), "Finish in the terminal");
+        verify(textOf(scene, "text").startsWith("Claude Code still says"));
+        // Signed in somewhere else, and the window is forgotten
+        press(scene, "again");
+        scene.backend.finish("limits", 0, answer("ready", "", { meters: [meter] }, { sign_in_open: true }));
+        verify(!scene.view.needed);
+    }
+
+    function test_a_check_without_an_answer_claims_none_data() {
+        return [
+            { tag: "timeout", text: "claude_timeout", finish: b => b.finish("limits", 0, answer("signed_out", "claude_timeout")) },
+            { tag: "crash", text: "could not run", finish: b => b.finish("limits", 1, "") }
+        ];
+    }
+
+    function test_a_check_without_an_answer_claims_none(data) {
+        for (const start of ["signed_out", "no_terminal", "signing_in"]) {
+            const scene = make("signed_out", "signed_out");
+            if (start !== "signed_out") {
+                press(scene, "main");
+            }
+            if (start === "no_terminal") {
+                signInEnds(scene, "no_terminal");
+            }
+            compare(scene.view.phase, start);
+            press(scene, "again");
+            data.finish(scene.backend);
+            verify(!textOf(scene, "text").includes("still says"), start + ": " + textOf(scene, "text"));
+            if (start === "signed_out" && data.tag === "timeout") {
+                verify(textOf(scene, "text").startsWith("Message of claude_timeout."));
+            }
+        }
+    }
+
     function test_no_terminal() {
         const scene = make("signed_out", "signed_out");
         press(scene, "main");

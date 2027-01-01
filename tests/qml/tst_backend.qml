@@ -231,31 +231,20 @@ TestCase {
         compare(backend.log.length, 2);  // once
     }
 
-    function test_no_reading_starts_beside_a_login() {
+    // The script decides whether a reading waits for the window. One that somebody forgot would
+    // otherwise stop the readings here for an hour.
+    function test_an_open_sign_in_window_does_not_hold_back_the_widget() {
         const backend = makeStandIn();
         const readings = () => backend.log.filter(x => x.startsWith("limits"));
         backend.signIn();
         backend.runDue(backend.clock + 10000);
-        backend.opened();
-        backend.checkLimitsNow();
-        backend.intervalSeconds = 600;
-        compare(readings(), []);
-        verify(backend.log.includes("scan"));  // the logs have nothing to do with it
-        backend.finish("sign-in", 0, answer({sign_in: {result: "done", command: ""}}));
-        compare(readings().length, 1);
-        verify(readings()[0].endsWith("--force"));
-    }
-
-    function test_a_reading_that_waits_does_not_start_beside_a_login() {
-        const backend = makeStandIn();
-        backend.run("limits");
-        backend.checkLimitsNow();
-        backend.signIn();
+        compare(readings(), ["limits"]);
         backend.finish("limits", 0, answer());
-        const started = () => backend.log.filter(x => x !== "snapshot");
-        compare(started(), ["limits", "sign-in"]);
-        backend.finish("sign-in", 0, answer({sign_in: {result: "failed", command: ""}}));
-        compare(started(), ["limits", "sign-in", "limits --force"]);
+        backend.checkLimitsNow();
+        compare(readings(), ["limits", "limits --force"]);
+        backend.finish("limits", 0, answer());
+        backend.finish("sign-in", 0, answer({sign_in: {result: "done", command: ""}}));
+        compare(readings(), ["limits", "limits --force", "limits --force"]);
     }
 
     function test_history_runs_again_after_a_scan() {

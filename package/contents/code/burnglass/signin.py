@@ -71,16 +71,21 @@ def _ask_in_window(program: str) -> str:
         # In a file, because some terminals change the words of a command. The environment of a
         # terminal that is open already can be another one, and then the login would go elsewhere.
         (Path(folder) / "login.json").write_text(json.dumps({
-            "program": program, "config_dir": os.environ.get("CLAUDE_CONFIG_DIR")}))
+            "program": program, "config_dir": os.environ.get("CLAUDE_CONFIG_DIR"),
+            "data_dir": str(store.data_dir())}))
         os.mkfifo(Path(folder) / "news", 0o600)
         news = os.open(Path(folder) / "news", os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         try:
             words = [sys.executable or "python3", str(WINDOW_SCRIPT), folder]
-            if not _start_terminal(words, news):
-                return "no_terminal"
-            return _wait_for_end(news)
-        finally:
+            started = _start_terminal(words, news)
+        except BaseException:
             os.close(news)
+            raise
+    # The window has read what it needs, so the folder is gone already, also when Plasma's shell ends.
+    try:
+        return _wait_for_end(news) if started else "no_terminal"
+    finally:
+        os.close(news)
 
 
 def _start_terminal(words: list[str], news: int) -> bool:
@@ -196,7 +201,8 @@ def window(folder: str) -> int:
     _say("Burnglass opened this window to sign in to Claude Code.",
          f"It runs: {_to_type(program)}", "")
     try:
-        with store.signing_in():  # ends before the widget hears of it, so that it can read at once
+        # Ends before the widget hears of it, so that the widget then sees no open window.
+        with store.signing_in(Path(login["data_dir"])):
             code = subprocess.run(
                 [program, "auth", "login"], cwd=Path.home(),
                 env=login_environment(program, login["config_dir"])).returncode
