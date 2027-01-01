@@ -79,7 +79,7 @@ In the panel the sizes follow its thickness, up to 2.3 times the user's font.
 ## Words
 
 - Short, plain and in sentence case: "5-hour limit", "Weekly limit", "today". Panel labels: "5h", "week", "today".
-- Say what is: "Not signed in", "Claude Code not found", "No plan limits", "has reset since the last reading".
+- Say what is: "Not signed in", "Claude Code not found", "Claude Code too old", "No plan limits", "has reset since the last reading".
 - Percent is always "used", never "left".
 - Ages: "read 2m ago". Old ones begin with "Old reading".
 - Never a daily percentage. Today is a token count, "on this computer".

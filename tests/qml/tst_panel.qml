@@ -212,6 +212,10 @@ TestCase {
             { tag: "first run", setup: "first_run", text: "First reading…", tokens: false },
             { tag: "missing", setup: "claude_missing", text: "Claude Code not found", tokens: false },
             { tag: "signed out", setup: "signed_out", text: "Not signed in", total: 5, tokens: true },
+            { tag: "too old", setup: "ready", problem: "claude_old", text: "Claude Code too old", total: 5, tokens: true },
+            { tag: "too old, first run", setup: "first_run", problem: "claude_old", text: "Claude Code too old", tokens: false },
+            { tag: "too old, was signed out", setup: "signed_out", problem: "claude_old", text: "Claude Code too old", tokens: false },
+            { tag: "missing, was too old", setup: "claude_missing", problem: "claude_old", text: "Claude Code not found", tokens: false },
             { tag: "no plan", setup: "ready", status: "no_plan", text: "No plan limits", tokens: true }
         ];
     }
@@ -221,6 +225,7 @@ TestCase {
             r.setup = data.setup;
             r.limits.status = data.status || "none";
             r.usage_today.tokens.total = data.total || 0;
+            r.problems = data.problem ? [{ source: "limits", code: data.problem, message: "m" }] : [];
         });
         compare(s.message.text, data.text);
         compare(s.showTokens, data.tokens);
@@ -228,6 +233,25 @@ TestCase {
         verify(shown.includes(data.text));
         verify(!shown.includes("5h"));
         compare(shown.includes("today"), data.tokens);
+    }
+
+    // Both need the user, so their words stand in place of an older reading.
+    function test_missing_or_old_claude_hides_an_older_reading() {
+        for (const [code, setup, text, brief] of [["claude_missing", "claude_missing", "Claude Code not found", "Set up"],
+                ["claude_old", "ready", "Claude Code too old", "Too old"]]) {
+            const s = normal(r => {
+                r.setup = setup;
+                r.problems = [{ source: "limits", code: code, message: "Words about it." }];
+            });
+            for (const vertical of [false, true]) {
+                const view = show(s, vertical, 32);
+                compare(texts(view), [vertical ? brief : text, "today", vertical ? "30M" : "29.9M"]);
+                verify(!glassOf(view).known);
+            }
+            verify(!s.showAge);
+            verify(s.tooltip.includes("42% used"));
+            verify(s.tooltip.includes("Words about it."));
+        }
     }
 
     function test_crash_and_loading() {
@@ -531,9 +555,10 @@ TestCase {
             });
         const missing = make([], r => r.setup = "claude_missing");
         const signedOut = make([], r => r.setup = "signed_out");
+        const tooOld = make([], r => r.problems = [{ source: "limits", code: "claude_old", message: "m" }]);
         const fresh = make([limitOf("session", 100, "reached"), limitOf("weekly_all", 100, "reached"),
             limitOf("weekly_scoped", 100, "reached")], r => r.usage_today.tokens.total = 999400000);
-        for (const summary of [full, fresh, missing, signedOut]) {
+        for (const summary of [full, fresh, missing, signedOut, tooOld]) {
             const view = show(summary, data.vertical, data.size, { userFont: Qt.font({ pointSize: data.points }) });
             verify(texts(view).length > 0);
             for (const text of all(view, item => item instanceof Text && item.text !== "")) {
