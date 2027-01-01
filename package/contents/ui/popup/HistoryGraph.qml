@@ -95,19 +95,24 @@ Item {
 
     HoverHandler {
         id: pointer
+        // Plasma also tells where a pointer is that did not move. That must not undo a key.
+        property real last: -1
         onPointChanged: {
-            if (hovered) {
-                graph.markAt(point.position.x);
+            if (hovered && point.position.x !== last) {
+                last = point.position.x;
+                graph.markAt(last);
             }
         }
         onHoveredChanged: {
             if (!hovered) {
+                last = -1;
                 graph.markedDay = "";
             }
         }
     }
     TapHandler {
-        onTapped: {
+        onTapped: event => {
+            graph.markAt(event.position.x);  // a finger does not hover
             graph.clicked = true;
             graph.forceActiveFocus(Qt.MouseFocusReason);
         }

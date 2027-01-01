@@ -22,6 +22,7 @@ TestCase {
 
     function init() {
         failOnWarning(/./);
+        mouseMove(test, 890, 490);  // the last test left the pointer on its graph
     }
 
     Component {
@@ -313,6 +314,24 @@ TestCase {
         compare(section.marked.from, "2027-01-14");
         keyClick(Qt.Key_Backtab);
         compare(section.marked, null);
+    }
+
+    function test_a_resting_pointer_does_not_undo_a_key() {
+        const section = make(makeHistory("2025-12-11", 400, varied));
+        const graph = graphOf(section);
+        mouseClick(graph, 100, 40);
+        const day = section.marked.from;  // also without a pointer that hovers, as with a finger
+        mouseMove(graph, 100, 40);
+        keyClick(Qt.Key_Left);
+        mouseMove(graph, 100, 40);  // Plasma repeats the place of a pointer that rests
+        wait(20);
+        verify(section.marked.from < day);
+        keyClick(Qt.Key_Escape);
+        mouseMove(graph, 100, 40);
+        wait(20);
+        compare(section.marked, null);
+        mouseMove(graph, 101, 40);
+        compare(section.marked.from, day);
     }
 
     function test_choices_by_mouse() {
