@@ -3,7 +3,7 @@
 .import "../shared/Format.js" as Format
 
 const DAY = 86400000;
-const SHORTEST = 30;  // days on the axis, also when "all time" is less
+const SHORTEST = 7;  // days on the axis, also when "all time" is less
 
 // Days are counted in UTC, where each one has 24 hours. The day itself was fixed by the script.
 function serial(day) {
@@ -15,7 +15,8 @@ function dayOf(number) {
     return new Date(number * DAY).toISOString().slice(0, 10);
 }
 
-// The columns of a period: {step, columns: [{from, to, known, tokens, cost}]}.
+// The columns of a period: {from, step, columns: [{from, to, known, tokens, cost}]}, where the
+// first `from` is the first day on the axis, known or not.
 // One column is one day. When `room` is too small for that, it is 7 days, counted back from the
 // last day so that only the oldest column can be short, and after that a calendar month.
 // `known` is false for the time before the history starts, which is not the same as no use.
@@ -56,6 +57,7 @@ function group(history, period, room) {
         }
     }
     return {
+        from: dayOf(first),
         step: step,
         columns: columns.map(c => ({
             from: c.from,

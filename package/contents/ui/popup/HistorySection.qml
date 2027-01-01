@@ -16,12 +16,13 @@ ColumnLayout {
     readonly property var history: backend.history
     readonly property bool ready: history !== null && history.days.length > 0
     readonly property var range: ready ? history.periods[period] : null
-    readonly property var grouped: ready ? History.group(history, period, Math.floor(graph.width)) : { step: "day", columns: [] }
+    readonly property var grouped: ready ? History.group(history, period, Math.floor(graph.width)) : { from: "", step: "day", columns: [] }
     readonly property var columns: grouped.columns
     readonly property var marked: graph.marked >= 0 ? columns[graph.marked] : null
     // A day and a month name one day only within a year.
-    readonly property bool withYear: ready && columns.length > 0
-        && History.serial(range.to) - History.serial(columns[0].from) > 300
+    readonly property bool withYear: ready
+        && History.serial(range.to) - History.serial(grouped.from) > 300
+    readonly property bool incomplete: ready && history.first_day > grouped.from
 
     readonly property bool loading: !backend.historyLoaded && !("history" in backend.failures)
     // There is a history, and it is on its way. Keep its place, so that the drop-down does not jump.
@@ -33,8 +34,8 @@ ColumnLayout {
         : history === null ? i18n("The history is not known.")
         : i18n("No use of Claude Code found on this computer yet.")
 
-    readonly property string heading: !ready ? "" : marked === null
-        ? amount(Format.tokens(range.tokens.total), range.tokens.total, range.cost)
+    readonly property string sumText: ready ? amount(Format.tokens(range.tokens.total), range.tokens.total, range.cost) : ""
+    readonly property string heading: !ready || marked === null ? sumText
         : History.columnText(marked, grouped.step, withYear) + " · " + (marked.known
             ? amount(Format.exact(marked.tokens), marked.tokens, marked.cost) : i18n("no history"))
 
@@ -99,13 +100,21 @@ ColumnLayout {
     Item {
         Layout.fillWidth: true
         visible: section.ready
-        implicitHeight: big.height
+        // Beside the total, or below it when there is no room. The same while a day is marked.
+        readonly property bool below: section.incomplete
+            && sum.advanceWidth + Mocha.gap + starts.implicitWidth > width
+        implicitHeight: big.height + (below ? starts.implicitHeight : 0)
 
         // Keeps the height and the baseline while the heading changes its size.
         FontMetrics {
             id: big
             font.pixelSize: Mocha.textSize * 2
             font.bold: true
+        }
+        TextMetrics {
+            id: sum
+            font: big.font
+            text: section.sumText
         }
         Text {
             id: total
@@ -122,13 +131,13 @@ ColumnLayout {
             minimumPixelSize: Mocha.smallSize
         }
         Quiet {
+            id: starts
             objectName: "starts"
-            visible: section.ready && section.marked === null && section.history.first_day > section.range.from
-            anchors.left: total.right
-            anchors.leftMargin: Mocha.gap
-            anchors.right: parent.right
-            y: big.ascent - baselineOffset
-            text: visible ? i18n("history starts %1", History.dateText(section.history.first_day,
+            visible: section.incomplete && section.marked === null
+            x: parent.below ? 0 : total.width + Mocha.gap
+            y: parent.below ? big.height : big.ascent - baselineOffset
+            width: Math.min(implicitWidth, parent.width - x)
+            text: section.incomplete ? i18n("history starts %1", History.dateText(section.history.first_day,
                 section.withYear ? "d MMM yyyy" : "d MMM")) : ""
             elide: Text.ElideRight
         }
@@ -161,7 +170,7 @@ ColumnLayout {
             Quiet {
                 id: from
                 objectName: "from"
-                text: section.columns.length ? History.dateText(section.columns[0].from, section.withYear ? "d MMM yyyy" : "d MMM") : ""
+                text: section.ready ? History.dateText(section.grouped.from, section.withYear ? "d MMM yyyy" : "d MMM") : ""
             }
             Quiet {
                 objectName: "step"
@@ -178,15 +187,20 @@ ColumnLayout {
         }
         RowLayout {
             objectName: "dotKey"
+            Layout.fillWidth: true
             visible: graph.dotted.length > 0
             spacing: Kirigami.Units.smallSpacing
 
             Rectangle {
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: Math.round((Mocha.smallSize * 1.3 - height) / 2)
                 implicitWidth: 4
                 implicitHeight: 4
                 color: Mocha.subtext0
             }
             Quiet {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
                 text: i18n("some tokens have no price and are left out")
             }
         }

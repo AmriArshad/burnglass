@@ -29,7 +29,8 @@ Row {
     readonly property bool keyboard: activeFocus && !clicked
 
     activeFocusOnTab: true
-    onActiveFocusChanged: clicked = clicked && activeFocus
+    // Not when the drop-down closes: `focus` then stays, and `activeFocus` comes back with it.
+    onFocusChanged: clicked = clicked && focus
     Keys.onLeftPressed: step(-1)
     Keys.onRightPressed: step(1)
 

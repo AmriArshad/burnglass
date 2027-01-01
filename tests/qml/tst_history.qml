@@ -367,7 +367,28 @@ TestCase {
         section.period = "all";
         settle(section);
         verify(!shown(section, "starts"));
-        compare(section.columns.length, 30);  // a few days do not become huge blocks
+        compare(section.columns.length, 10);
+        compare(one(section, "from").text, "5 Jan");
+    }
+
+    function test_few_days_of_all_time() {
+        const section = make(makeHistory("2027-01-12", 3, () => 1000), { period: "all" });
+        compare(section.columns.length, 7);  // three days do not become huge blocks
+        compare(one(section, "from").text, "8 Jan");
+        compare(one(section, "starts").text, "history starts 12 Jan");
+    }
+
+    function test_first_group_is_partly_known() {
+        const week = History.group(makeHistory("2026-12-30", 16, () => 1), "90d", 20);
+        compare(week.step, "week");
+        const known = week.columns.filter(c => c.known);
+        compare(known.map(c => c.from + " " + c.tokens), ["2026-12-30 2", "2027-01-01 7", "2027-01-08 7"]);
+        const month = History.group(makeHistory("2026-12-30", 16, () => 1), "365d", 20);
+        compare(month.step, "month");
+        compare(month.columns.filter(c => c.known)[0].from, "2026-12-30");
+        // The first step begins with the history, the axis does not.
+        const edge = History.group(makeHistory("2026-10-19", 88, () => 1), "90d", 20);
+        compare(edge.columns[0].from + edge.from, "2026-10-192026-10-17");
     }
 
     function test_one_day() {
@@ -481,6 +502,62 @@ TestCase {
                 verify(!item.truncated);
             }
         }
+    }
+
+    function test_long_words_wrap() {
+        const history = makeHistory("2026-06-29", 200, i => [123456789, 1481.1, 5]);
+        const section = make(history, { period: "365d", unit: "cost" });
+        const beside = section.implicitHeight;
+        section.width = 240;
+        settle(section);
+        const starts = one(section, "starts");
+        compare(starts.text, "history starts 29 Jun 2026");
+        verify(starts.y >= one(section, "heading").y + one(section, "heading").contentHeight - 8);
+        verify(starts.contentWidth <= starts.width && !starts.truncated);
+        const height = section.implicitHeight;
+        verify(height > beside);
+        graphOf(section).markIndex(300);
+        settle(section);
+        compare(section.implicitHeight, height);  // nothing jumps while a day is marked
+        section.width = 150;
+        settle(section);
+        const key = one(section, "dotKey");
+        verify(key.width <= 150, key.width);
+        verify(key.height > 20);  // on two lines
+    }
+
+    function test_dots_of_narrow_steps_stand_in_one_row() {
+        const section = make(makeHistory("2026-01-15", 365, i => [1000 + i, 1 + i % 9, i % 2]), { period: "365d", unit: "cost" });
+        const graph = graphOf(section);
+        const dots = all(section, "dot");
+        verify(dots.length > 180);
+        verify(dots.every(dot => dot.y > graph.ground && dot.y + dot.height === graph.height));
+        section.period = "30d";
+        settle(section);
+        verify(all(section, "dot").every(dot => dot.y < graph.ground));
+    }
+
+    Component {
+        id: scopeMaker
+        FocusScope {}
+    }
+
+    // Closing the drop-down takes the active focus away, and opening gives it back.
+    function test_no_focus_lines_after_a_click_and_reopening() {
+        const section = make(makeHistory("2025-12-11", 400, varied));
+        const scope = createTemporaryObject(scopeMaker, test), other = createTemporaryObject(scopeMaker, test);
+        section.parent = scope;
+        const graph = graphOf(section);
+        for (const [item, part] of [[graph, graph], [one(section, "choice-90d"), one(section, "choice-90d").parent]]) {
+            mouseClick(item);
+            other.forceActiveFocus();
+            verify(!part.activeFocus);
+            scope.forceActiveFocus();
+            verify(part.activeFocus && !part.keyboard);
+        }
+        keyClick(Qt.Key_Tab);
+        keyClick(Qt.Key_Tab);
+        verify(graph.keyboard);  // the click before does not count any more
     }
 
     function test_five_years_are_quick() {

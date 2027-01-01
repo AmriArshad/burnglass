@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 // pixels at every scale and follow sizes and colours by themselves.
 //   a dot on the ground    used, but without a known price
 //   a dot above a step     the step is a lower bound: some of its tokens have no price
+//   dots below the ground  the same two, in one row, when the steps are too narrow
 //   no ground line         before the history starts
 import QtQuick
 import QtQuick.Window
@@ -30,7 +31,8 @@ Item {
     readonly property real gap: slot >= 8 ? snap(2) : slot >= 4 ? snap(1) : 0
     readonly property real block: snap(6)
     readonly property real dot: Math.max(snap(2), Math.min(snap(4), snap(slot / 2)))
-    readonly property real ground: height - snap(1)
+    readonly property bool dotsBelow: gap === 0 && dotted.length > 0
+    readonly property real ground: height - snap(1) - (dotsBelow ? snap(2) + dot : 0)
     readonly property real scaleY: snap(scale.height + 2)
 
     function snap(length: real): real {
@@ -45,7 +47,8 @@ Item {
     }
     // Use is never drawn as nothing.
     function columnHeight(index: int): real {
-        const amount = History.value(columns[index], unit) || 0;
+        // Steps and dots of a longer period live a moment longer than its data.
+        const amount = index < columns.length ? History.value(columns[index], unit) || 0 : 0;
         return amount > 0 ? Math.max(pixel, snap(amount / most * (ground - scaleY))) : 0;
     }
 
@@ -69,8 +72,9 @@ Item {
     readonly property bool keyboard: activeFocus && !clicked
 
     activeFocusOnTab: true
+    // Not when the drop-down closes: `focus` then stays, and `activeFocus` comes back with it.
+    onFocusChanged: clicked = clicked && focus
     onActiveFocusChanged: {
-        clicked = clicked && activeFocus;
         if (!activeFocus && !pointer.hovered) {
             markedDay = "";
         }
@@ -172,7 +176,8 @@ Item {
             required property int modelData
             objectName: "dot"
             x: graph.edge(modelData) + graph.snap((graph.columnWidth(modelData) - width) / 2)
-            y: graph.ground - graph.columnHeight(modelData) - height - graph.snap(2)
+            y: graph.dotsBelow ? graph.height - height
+                : graph.ground - graph.columnHeight(modelData) - height - graph.snap(2)
             width: Math.min(graph.dot, graph.columnWidth(modelData))
             height: graph.dot
             color: Mocha.subtext0
@@ -194,7 +199,7 @@ Item {
             + graph.snap((graph.columnWidth(graph.marked) - width) / 2) : 0
         y: graph.scaleY - graph.snap(1)
         width: graph.snap(1)
-        height: graph.height - y
+        height: graph.ground + graph.snap(1) - y
         color: Mocha.text
     }
 }
