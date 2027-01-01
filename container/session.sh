@@ -4,7 +4,7 @@
 # variables. The repo is mounted read-only at /src.
 set -euo pipefail
 
-: "${STATE?}" "${THEME:?}" "${HEIGHT:?}" "${PANEL:?}" "${VIEW:?}" "${SCREEN:=1280x900}" "${CROP:=0}"
+: "${STATE?}" "${THEME:?}" "${HEIGHT:?}" "${PANEL:?}" "${VIEW:?}" "${SCREEN:=1280x900}" "${CROP:=0}" "${FITS:=0}" "${SAVED:=}"
 # D-Bus and the services it starts are noisy. Keep that out of the way, but keep our own errors.
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     exec 3>&2
@@ -90,6 +90,10 @@ sampleState=$STATE
 [Containments][2][General]
 AppletOrder=3
 EOF
+if [ -n "$SAVED" ]; then
+    printf '\n[Containments][2][Applets][3][Configuration]\npopupWidth=%s\npopupHeight=%s\n' \
+        "${SAVED%x*}" "${SAVED#*x}" >>"$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+fi
 convert -size "$SCREEN" xc:'#6e788c' /tmp/plain.png
 
 cat >"$HOME/.config/plasmashellrc" <<EOF
@@ -201,6 +205,16 @@ if [ -n "${DO:-}" ]; then
 fi
 
 shoot /out/shot.png
+if [ "$FITS" = 1 ]; then
+    box=$(changed /tmp/before.png /out/shot.png)
+    [[ $box =~ ^[0-9]{3,}x[0-9]{3,}\+ ]] || fail "the drop-down is not open"
+    echo "session: at the end the drop-down is at $box" >>"$log"
+    # The scroll bar stands in the right margin, where nothing else has its colour.
+    right=$(($(cut -d+ -f2 <<<"$box") + ${box%%x*}))
+    bar=$(convert /out/shot.png -crop "12x$(cut -d+ -f1 <<<"${box#*x}")+$((right - 18))+$(cut -d+ -f3 <<<"$box")" \
+        +repage -fill black +opaque '#585b70' -fill white -opaque '#585b70' -format '%[fx:int(mean*w*h)]' info:)
+    [ "$bar" -lt 50 ] || fail "the drop-down is too low for its content ($box)"
+fi
 if [ "$CROP" = 1 ]; then
     convert /out/shot.png -crop "$box" +repage /out/crop.png
     mv /out/crop.png /out/shot.png

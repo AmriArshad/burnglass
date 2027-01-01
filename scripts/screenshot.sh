@@ -20,11 +20,13 @@ Usage: scripts/screenshot.sh [options]
   --screen WxH    size of the virtual screen (default 1280x900)
   --home DIR      with --state live: copied in as the home folder (made-up files only)
   --out FILE      default build/screenshots/<view>-<state>-<theme>-<panel>-<height>.png
+  --fits          fail when the drop-down is lower than its content, after the steps
+  --saved WxH     the size that Plasma saved for the drop-down when it was last closed
   --log           print the session log
 EOF
 }
 
-state=normal theme=dark panel=top height=36 view=panel steps="" crop=0 screen=1280x900 home="" out="" show_log=0
+state=normal theme=dark panel=top height=36 view=panel steps="" crop=0 screen=1280x900 home="" out="" fits=0 saved="" show_log=0
 while [ $# -gt 0 ]; do
     case $1 in
         --state) state=$2; shift ;;
@@ -37,6 +39,8 @@ while [ $# -gt 0 ]; do
         --home) home=$(cd "$2" && pwd); shift ;;
         --out) out=$2; shift ;;
         --crop) crop=1 ;;
+        --fits) fits=1 ;;
+        --saved) saved=$2; shift ;;
         --log) show_log=1 ;;
         -h | --help) usage; exit ;;
         *) echo "screenshot: unknown option $1" >&2; usage >&2; exit 2 ;;
@@ -64,7 +68,7 @@ mounts=(-v "$repo:/src:ro")
 status=0
 "$engine" run --name "$name" --network none "${mounts[@]}" \
     -e STATE="${state/#live/}" -e THEME="$theme" -e PANEL="$panel" -e HEIGHT="$height" \
-    -e VIEW="$view" -e DO="$steps" -e CROP="$crop" -e SCREEN="$screen" \
+    -e VIEW="$view" -e DO="$steps" -e CROP="$crop" -e SCREEN="$screen" -e FITS="$fits" -e SAVED="$saved" \
     "$image" container/session.sh || status=$?
 "$engine" cp -q "$name:/out/." "$work"
 [ "$show_log" = 0 ] || cat "$work/session.log"
