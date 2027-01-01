@@ -126,7 +126,7 @@ The history counts Claude Code on this computer only. ...
 
 - **Limits.** The hourglass and the big number belong to the most pressing limit. The others follow in the server's order, each as one row with its bar. When every limit is unknown, the big number is a dash.
 - **Old reading.** Every limit keeps its row, in the old colours, and the age in the heading begins with "Old reading".
-- **Graph.** The period also applies to the totals and the models below it. The chosen period and unit are peach and bold with a line under them, so that colour is not the only signal.
+- **Graph.** The period also applies to the totals and the models below it. The chosen period and unit are peach and bold with a line under them, so that colour is not the only signal. [How it looks](screenshots/history-graph.png).
   - **Exact number.** A thin vertical line marks the day under the pointer, and the total in the heading is replaced by the date and the exact number of that day: "Tue 12 Jan · 31,204,518 tokens". No floating box. It goes back when the pointer leaves. With keyboard focus, the left and right arrows move the line, and Escape removes it.
   - **Incomplete period.** When `first_day` is later than the period's `from`, a small text beside the total says "history starts 14 Dec".
     The time before the first day is empty and has no ground line, because "not known" is not "no use". "All time" always shows at least 30 days.
