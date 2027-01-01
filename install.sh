@@ -86,6 +86,14 @@ wait_for_other_run() {
     flock -w 60 9 || die "Another install.sh is still running. Try again when it is done."
 }
 
+# clean_up puts back what is called old-icon, so it gets that name only when it is complete.
+save_icon() {
+    if [ -f "$icon" ]; then
+        cp "$icon" "$work/copy"
+        mv -T "$work/copy" "$work/old-icon"
+    fi
+}
+
 make_work_folder() {
     mkdir -p "$widgets"
     trap clean_up EXIT
@@ -131,7 +139,7 @@ install_widget() {
 
     mkdir -p "$(dirname "$icon")"
     if [ $updating = 1 ]; then mv -T "$target" "$work/old"; fi
-    if [ -f "$icon" ]; then cp "$icon" "$work/old-icon"; fi
+    save_icon
     placing=1
     mv -T "$work/new" "$target"
     kpackagetool6 --type Plasma/Applet --show "$id" >/dev/null 2>&1 9<&- ||
@@ -160,7 +168,8 @@ uninstall_widget() {
     if exists "$target"; then
         make_work_folder
         mv -T "$target" "$work/old"
-        if [ -f "$icon" ]; then mv -T "$icon" "$work/old-icon"; fi
+        save_icon
+        rm -f "$icon"
         say "Burnglass is removed." "" \
             "If it is still in your panel: right-click the panel, choose \"Show Panel Configuration\"," \
             "move the pointer over Burnglass, and choose \"Remove\"."

@@ -10,6 +10,8 @@ import time
 import unittest
 from pathlib import Path
 
+from tests.support.signals import normal_signals
+
 REPO = Path(__file__).resolve().parent.parent
 ID = "com.github.amriarshad.burnglass"
 
@@ -230,7 +232,7 @@ class Install(unittest.TestCase):
             with self.subTest(stop=stop):
                 process = subprocess.Popen(
                     self.command(), env=self.environment(), stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+                    stderr=subprocess.DEVNULL, preexec_fn=normal_signals)
                 deadline = time.monotonic() + 20
                 while not (self.root / "now").exists() and time.monotonic() < deadline:
                     time.sleep(0.01)
@@ -257,6 +259,22 @@ class Install(unittest.TestCase):
         self.run_it("--uninstall")
         self.run_it(code=1)
         self.assertFalse(self.icon.exists())
+
+    def test_a_full_disk_does_not_cost_the_icon(self):
+        self.run_it()
+        icon = self.icon.read_bytes()
+        self.change_source()
+        # Copying the old icon stops halfway. `mv` copies too when the folders are on two disks.
+        for name in ("cp", "mv"):
+            self.stand_in(name, f'''to="${{!#}}" from="${{@: -2:1}}"
+if [ "$from" = "{self.icon}" ]; then : >"$to"; echo "no space left" >&2; exit 1; fi
+exec /usr/bin/{name} "$@"''')
+        for options in ([], ["--uninstall"]):
+            with self.subTest(options=options):
+                self.assertIn("as it was before", self.run_it(*options, code=1))
+                self.assertEqual(self.icon.read_bytes(), icon)
+                self.assertTrue((self.widget / "metadata.json").exists())
+                self.assert_tidy()
 
     def test_runs_at_the_same_time(self):
         self.stand_in("kpackagetool6", "sleep 0.1")

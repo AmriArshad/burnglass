@@ -8,6 +8,8 @@ import time
 import unittest
 from pathlib import Path
 
+from tests.support.signals import normal_signals
+
 REPO = Path(__file__).resolve().parent.parent
 
 # Writes down how it was called, and fails or hangs when it is the chosen one.
@@ -142,7 +144,7 @@ class Check(unittest.TestCase):
                 process = subprocess.Popen(
                     ["bash", "-O", "extglob", self.root / "scripts/check.sh"], stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL, env=self.environment | {"HANG": hang, "BASHOPTS": "extglob"},
-                    preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+                    preexec_fn=normal_signals)
                 deadline = time.monotonic() + 20
                 while time.monotonic() < deadline and (
                         not pids.exists() or len(pids.read_text().split()) < 4):
