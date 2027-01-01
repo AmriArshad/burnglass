@@ -171,7 +171,7 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 **Group E, last**
 
-- [ ] 12. **Ready for other people.** `install.sh`, update and uninstall, a README with screenshots from sample data, a licence, and a clean install in a fresh container by an agent that follows only the README.
+- [x] 12. **Ready for other people.** `install.sh`, update and uninstall, a README with screenshots from sample data, a licence, and a clean install in a fresh container by an agent that follows only the README.
 - [ ] 13. **Whole-product review.** A fresh agent tests everything together, checks the login and privacy rules in the code, and scans the full git history for personal data.
 
 Then stop and give the owner: the install steps for Arch Linux, screenshots of each view, and a short list of what only they can test. Problems that the owner finds become new pull requests.
