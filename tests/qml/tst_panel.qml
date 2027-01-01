@@ -323,6 +323,119 @@ TestCase {
         verify(!tokensOf(view).old);
     }
 
+    // --- What the user wants to see (settings)
+
+    // The visible parts from left to right: glass, the labels of the limits, age, line, tokens
+    function parts(view) {
+        const age = all(view, item => item.visible && (item.text || "").includes("old")).length > 0;
+        const line = all(view, item => item instanceof Rectangle && item.parent.parent === view && item.width > 0);
+        return [].concat(glassOf(view) ? "glass" : [], cells(view).map(cell => cell[0]), age ? "age" : [],
+            line.length > 0 ? "line" : [], tokensOf(view) ? "tokens" : []).join(" ");
+    }
+
+    // want: letters for 5-hour limit, week, tokens, glass
+    function choose(summary, want) {
+        summary.wantSession = want.includes("5");
+        summary.wantWeek = want.includes("w");
+        summary.wantTokens = want.includes("t");
+        summary.wantHourglass = want.includes("g");
+        return summary;
+    }
+
+    function test_choice_data() {
+        return [
+            { tag: "all", want: "5wtg", parts: "glass 5h week line tokens", glass: 42, old: "glass 5h week age line tokens" },
+            { tag: "no session", want: "wtg", parts: "glass week line tokens", glass: 27, old: "glass week age line tokens" },
+            { tag: "no week, no glass", want: "5t", parts: "5h line tokens", old: "5h age line tokens" },
+            { tag: "no tokens", want: "5wg", parts: "glass 5h week", glass: 42, old: "glass 5h week age" },
+            { tag: "only the week", want: "w", parts: "week", old: "week age" },
+            { tag: "only tokens", want: "t", parts: "tokens", old: "glass age line tokens" },
+            { tag: "glass and tokens", want: "tg", parts: "glass line tokens", glass: 42, old: "glass age line tokens" },
+            { tag: "only the glass", want: "g", parts: "glass", glass: 42, old: "glass age" },
+            { tag: "nothing, by hand", want: "", parts: "glass", glass: 42, old: "glass age" }
+        ];
+    }
+
+    function test_choice(data) {
+        for (const vertical of [false, true]) {
+            const view = show(choose(normal(), data.want), vertical, 48);
+            compare(parts(view), data.parts);
+            if (data.glass) {
+                compare(glassOf(view).percent, data.glass);
+            }
+            const old = show(choose(normal(r => {
+                r.limits.read_at = noon - 3 * 3600;
+                r.limits.stale_at = noon;
+            }), data.want), vertical, 48);
+            compare(parts(old), data.old);
+        }
+    }
+
+    function test_hidden_limits_join_when_nearly_used() {
+        for (const [session, week, want, shown] of [["near", "normal", "t", "5h! line tokens"],
+                ["normal", "reached", "t", "week! line tokens"], ["reached", "near", "g", "glass 5h! week!"],
+                ["near", "normal", "wg", "glass 5h! week"]]) {
+            const s = choose(make([limitOf("session", session === "normal" ? 20 : 90, session),
+                limitOf("weekly_all", week === "normal" ? 30 : 100, week)]), want);
+            compare(parts(show(s, false, 32)), shown);
+            verify(s.spoken.includes(session === "normal" ? "Weekly limit 100% used" : "5-hour limit 90% used"));
+        }
+        const other = choose(make([limitOf("session", 20), limitOf("weekly_scoped", 90, "near")]), "t");
+        compare(parts(show(other, false, 32)), "Opus! line tokens");
+        const over = choose(make([limitOf("session", 90, "near", { resets_at: noon })]), "t");
+        compare(parts(show(over, false, 32)), "tokens");
+    }
+
+    function test_hidden_parts_are_not_spoken() {
+        const s = choose(normal(), "t");
+        compare(s.spoken, "Burnglass. 29.9M tokens today");
+        verify(s.tooltip.includes("5-hour limit: 42% used"));  // the tooltip keeps everything
+        compare(choose(normal(), "w").spoken, "Burnglass. Weekly limit 27% used");
+    }
+
+    function test_hidden_limits_without_a_reading() {
+        const failed = status => parts(show(choose(make([], r => r.limits.status = status), "t"), false, 32));
+        compare(failed("failed"), "glass line tokens");
+        compare(failed("ok"), "tokens");  // the server says that there are no limits
+        compare(failed("none"), "tokens");  // not asked yet
+        const signedOut = choose(normal(r => {
+            r.setup = "signed_out";
+            r.limits.stale_at = noon;
+        }), "t");
+        compare(parts(show(signedOut, false, 32)), "line tokens");  // the words are the sign
+        verify(!signedOut.showAge);
+        verify(!signedOut.spoken.includes("Old reading"));
+    }
+
+    function test_choice_and_setup_words() {
+        const of = (setup, status, want) => texts(show(choose(make([], r => {
+            r.setup = setup;
+            r.limits.status = status;
+        }), want), false, 32)).join(" ");
+        // A broken setup is always said, also when that hides the last thing that was chosen.
+        compare(of("signed_out", "failed", "5"), "Not signed in");
+        compare(of("signed_out", "failed", "t"), "Not signed in today 29.9M");
+        compare(of("first_run", "none", "g"), "First reading…");
+        // No plan is not a fault, so who shows no limits needs no words about it.
+        compare(of("ready", "no_plan", "t"), "today 29.9M");
+        compare(of("ready", "no_plan", "tg"), "No plan limits today 29.9M");
+        compare(of("ready", "no_plan", "5"), "No plan limits");
+    }
+
+    function test_what_stands_alone_is_in_the_middle() {
+        for (const want of ["t", "tg"]) {
+            const view = show(choose(normal(), want), false, 48);
+            const number = all(tokensOf(view), item => item instanceof Figure)[1];
+            const cell = tokensOf(view);
+            compare(number.y + number.height, cell.height);  // no room kept for a bar that is not there
+            verify(Math.abs(cell.mapToItem(view, 0, cell.height / 2).y - view.height / 2) <= 1);
+        }
+        const old = show(choose(normal(r => r.limits.stale_at = noon), "g"), false, 48);
+        const age = all(old, item => item instanceof Figure)[0];
+        verify(age.text.includes("old"));
+        verify(Math.abs(age.mapToItem(old, 0, age.height / 2).y - old.height / 2) <= 1);
+    }
+
     function test_cells_after_a_reset() {
         const view = show(make([limitOf("session", 95, "near", { resets_at: noon }), limitOf("weekly_all", 27)]),
             false, 32);
