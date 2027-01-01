@@ -28,7 +28,7 @@ Claude Code deletes its session logs after 30 days by default. Burnglass keeps i
 
 ### 1. Get the packages
 
-**Arch Linux.** Python's SQLite module needs the package `sqlite`, which Arch does not install together with Python.
+**Arch Linux.** Python's SQLite module needs the package `sqlite`, which Arch does not install together with Python. These steps were not yet tried on a real Arch Linux.
 
 ```sh
 sudo pacman -S --needed git python sqlite kpackage
@@ -147,10 +147,18 @@ The cost is an **estimate**: what the same tokens would cost on the Claude API a
 
 - **Your login stays with Claude Code.** Burnglass never reads, copies, stores or sends it. It does not open the file with your login.
 - **Your usage stays on your computer.** Burnglass sends nothing anywhere and has no telemetry. Claude Code makes its own normal connections when Burnglass starts it, as in any session.
-- **Only numbers are stored.** To count the tokens, Burnglass reads the logs, which also contain your conversations. It saves token counts, days, model names, and short codes (hashes) that stop a reply from counting twice. It never saves your prompts, Claude's replies or the names of your projects.
-- **Your history is one file**, `~/.local/share/burnglass/history.sqlite3`. Only your user can read it. Copy it to make a backup.
+- **What is stored** is in `~/.local/share/burnglass`, and only your user can read it:
+  - `history.sqlite3` is your history: token counts, days, model names, and short codes (hashes) that stop a reply from counting twice and remember how far each log was read. Copy this file to make a backup.
+  - `limits.json` has the last reading of your limits: the percentages, when they reset, when they were read, the name of your plan, whether you are signed in, and why the last reading failed if it did.
+- **What is never stored:** your prompts, Claude's replies, the names of your projects and your email address. Burnglass does read the logs to count the tokens, and they contain your conversations.
 
-**One small risk that remains.** Every few hours Claude Code renews your sign-in. Because Burnglass starts Claude Code often, it is often the one during which this happens. If Claude Code is cut off in exactly that moment, you can be signed out, and have to sign in again. That can happen when you log out or shut down, or when the connection is lost or very slow. It can happen with any Claude Code session. To keep the risk small, Burnglass never stops a running `claude`, and a restart of Plasma's shell does not stop it either, as long as systemd runs your session, as on Arch Linux and most other systems. A longer time between readings makes it less likely.
+**One small risk that remains.** Every few hours Claude Code renews your sign-in. Because Burnglass starts Claude Code often, it is often the one during which this happens. If Claude Code is cut off in exactly that moment, you can be signed out, and have to sign in again. That can happen with any Claude Code session:
+
+- when you log out or shut down in that moment,
+- when the connection is lost or very slow in that moment,
+- when Claude Code hangs: Burnglass stops a reading that has not ended after three minutes. A normal one takes seconds.
+
+Burnglass stops Claude Code in no other case. Where systemd runs your session, as on Arch Linux and most other systems, a restart of Plasma's shell does not stop a reading either. A longer time between readings makes the risk smaller.
 
 ## When something is wrong
 

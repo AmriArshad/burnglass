@@ -121,7 +121,15 @@ class Check(unittest.TestCase):
                 self.assertEqual(text.count(f"\n{lane}() {{\n"), 1)
                 script.write_text(text.replace(f"\n{lane}() {{\n", f"\n{lane}() {{\n    kill -9 $BASHPID\n"))
                 code, said = self.run_it()
-                self.assertEqual((code, self.failures(said)), (1, [f"{lane} stopped before its end"]), said)
+                self.assertEqual((code, self.failures(said)), (1, [f"{lane} stopped early, or could not write down a failure"]), said)
+
+    def test_a_failure_that_cannot_be_saved(self):
+        # As on a full disk: the line with the failed step does not get into its file.
+        (self.root / "scripts/screenshot.sh").write_text(
+            '#!/bin/bash\ncase "$*" in *settings.png) for d in "$TMPDIR"/tmp.*; do mkdir "$d/qml.failed"; done; exit 1;; esac\n')
+        code, said = self.run_it()
+        self.assertEqual((code, self.failures(said)),
+                         (1, ["qml stopped early, or could not write down a failure"]), said)
 
     def test_stopping_it_stops_everything(self):
         pids = Path(f"{self.calls}.pids")

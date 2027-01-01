@@ -23,19 +23,20 @@ for tool in git python3; do
 done
 
 # The checks run in lanes, side by side. Each lane does its steps one after the other and writes
-# into files of its own. It ends with 0 when it came to its end, also when a step failed.
-work=$(mktemp -d)
+# into files of its own. It ends with 0 when it came to its end, also when a step failed. Only
+# when it cannot write down a failure, for example on a full disk, it ends with an error itself.
+work=$(mktemp -d) || exit 1
 label=burnglass-check=$$-$RANDOM
 lanes=() pids=() failed=()
 step() { # name, command...
     local name=$1
     shift
     echo "== $name"
-    "$@" </dev/null || echo "$name" >>"$work/$lane.failed"
+    "$@" </dev/null || echo "$name" >>"$work/$lane.failed" || unsaved=1
 }
 start() { # lane, a function with the same name
-    local lane=$1
-    (trap - EXIT; "$lane") >"$work/$lane.log" 2>&1 &
+    local lane=$1 unsaved=0
+    (trap - EXIT; "$lane"; exit $unsaved) >"$work/$lane.log" 2>&1 &
     lanes+=("$lane") pids+=($!)
 }
 in_container() {
@@ -99,7 +100,7 @@ set +m
 
 for i in "${!lanes[@]}"; do
     lane=${lanes[i]}
-    wait "${pids[i]}" || failed+=("$lane stopped before its end")
+    wait "${pids[i]}" || failed+=("$lane stopped early, or could not write down a failure")
     cat "$work/$lane.log"
     [ ! -e "$work/$lane.failed" ] || while read -r name; do failed+=("$name"); done <"$work/$lane.failed"
 done

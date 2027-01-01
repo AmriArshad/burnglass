@@ -176,7 +176,7 @@ class Install(unittest.TestCase):
         if not basics.exists():
             basics.mkdir()
             for tool in ("bash", "cat", "cp", "dirname", "find", "grep", "head", "mkdir", "mktemp",
-                         "mv", "rm", "sed", "sha256sum", "sort", "timeout", "xargs"):
+                         "chmod", "flock", "mv", "readlink", "rm", "sed", "sha256sum", "sort", "timeout", "xargs"):
                 (basics / tool).symlink_to(shutil.which(tool, path="/usr/bin:/bin"))
         return f"{self.bin}:{basics}"
 
@@ -238,6 +238,64 @@ class Install(unittest.TestCase):
                 self.assertEqual(self.files(self.widget), good)
                 self.assert_tidy()
                 (self.root / "now").unlink()
+
+    def test_the_icon_goes_back_too(self):
+        self.run_it()
+        icon = self.icon.read_bytes()
+        self.change_source()
+        with open(self.source / "package/contents/icons/burnglass.svg", "a") as out:
+            out.write("<!-- new -->")
+        # Fails right after the new icon is in its place
+        script = self.source / "install.sh"
+        text = script.read_text()
+        place = '    mv -T "$work/icon" "$icon"\n'
+        self.assertEqual(text.count(place), 1)
+        script.write_text(text.replace(place, place + "    false\n"))
+        self.run_it(code=1)
+        self.assertEqual(self.icon.read_bytes(), icon)
+        self.run_it("--uninstall")
+        self.run_it(code=1)
+        self.assertFalse(self.icon.exists())
+
+    def test_runs_at_the_same_time(self):
+        self.stand_in("kpackagetool6", "sleep 0.1")
+        for first in ("nothing installed", "installed"):
+            for n in range(3):
+                with self.subTest(first=first, n=n):
+                    if first == "installed":
+                        self.change_source()
+                    else:
+                        self.run_it("--uninstall")
+                    runs = [subprocess.Popen(self.command(), env=self.environment(), stderr=subprocess.STDOUT,
+                                             stdout=subprocess.PIPE, text=True) for _ in range(3)]
+                    said = [run.communicate(timeout=30)[0] for run in runs]
+                    self.assertEqual([run.returncode for run in runs], [0, 0, 0], said)
+                    self.assertEqual(sum("already installed" in words for words in said), 2, said)
+                    self.assert_installed()
+
+    def test_a_read_only_source(self):
+        # As root, permissions do not count, so look at what the copy allows.
+        folders = [p for p in [self.source / "package", *(self.source / "package").rglob("*")] if p.is_dir()]
+        for folder in folders:
+            folder.chmod(0o555)
+        self.addCleanup(lambda: [folder.chmod(0o755) for folder in folders])
+        self.run_it()
+        for folder in [self.widget, *self.widget.rglob("*")]:
+            self.assertTrue(folder.stat().st_mode & 0o200, folder)
+        self.run_it("--uninstall")
+        self.assert_tidy()
+
+    def test_started_from_elsewhere(self):
+        link = self.root / "link.sh"
+        link.symlink_to(self.source / "install.sh")
+        other = self.root / "other/source"
+        other.mkdir(parents=True)
+        for words, folder in (([link], "/"), (["source/install.sh"], self.root)):
+            with self.subTest(words=words):
+                done = subprocess.run(["bash", *words], cwd=folder, capture_output=True, text=True,
+                                      env=self.environment(CDPATH=str(other.parent)))
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assert_installed()
 
     def test_after_a_power_cut(self):
         self.run_it()

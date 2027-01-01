@@ -23,7 +23,7 @@ class Licence(unittest.TestCase):
 
     def test_every_program_names_it(self):
         programs = [REPO / "install.sh", REPO / "package/contents/ui/main.qml"]
-        for folder in (".githooks", "container", "package", "scripts"):
+        for folder in (".githooks", "container", "package", "scripts", "tests"):
             programs += [p for p in (REPO / folder).rglob("*")
                          if p.is_file() and p.read_bytes().startswith(b"#!")]
         self.assertGreater(len(programs), 8)

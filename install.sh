@@ -35,7 +35,7 @@ check_system() {
     done
     if command -v plasmashell >/dev/null; then
         # "minimal" works without a screen, for example over SSH.
-        version=$(QT_QPA_PLATFORM=minimal timeout 20 plasmashell --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1) || true
+        version=$(QT_QPA_PLATFORM=minimal timeout 20 plasmashell --version 2>/dev/null 9<&- | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1) || true
         case $version in
             "") say "Note: the version of Plasma is not known. Burnglass needs Plasma 6." ;;
             [1-5].*) missing+=("This is Plasma $version. Burnglass needs Plasma 6.") ;;
@@ -69,9 +69,22 @@ clean_up() {
     if [ $status != 0 ] && [ -n "$work" ]; then
         if [ $placing = 1 ]; then rm -rf "$target"; fi
         if exists "$work/old"; then mv -T "$work/old" "$target"; fi
+        if [ -f "$work/old-icon" ]; then
+            mv -T "$work/old-icon" "$icon"
+        elif [ $placing = 1 ] && [ -f "$icon" ]; then
+            rm -f "$icon"
+        fi
         say "install: it did not work, so everything is as it was before." >&2
     fi
     if [ -n "$work" ]; then rm -rf "$work"; fi
+}
+
+# One run at a time, or two of them would clean up each other's work. The lock is on the folder
+# itself, so no file stays behind, and the system frees it when this script ends in any way.
+wait_for_other_run() {
+    mkdir -p "$data"
+    exec 9<"$data"
+    flock -w 60 9 || die "Another install.sh is still running. Try again when it is done."
 }
 
 make_work_folder() {
@@ -97,6 +110,8 @@ install_widget() {
     [ -f "$source/metadata.json" ] && [ -f "$source/contents/code/main.py" ] ||
         die "The folder package is missing beside install.sh. Run it from a full copy of Burnglass."
     check_system
+    wait_for_other_run
+    clean_up_earlier
     version=$(sed -n 's/.*"Version": *"\([^"]*\)".*/\1/p' "$source/metadata.json")
     if exists "$target"; then updating=1; fi
 
@@ -110,15 +125,17 @@ install_widget() {
     make_work_folder
     cp -R "$source" "$work/new"
     cp "$source/contents/icons/burnglass.svg" "$work/icon"
+    chmod -R u+w "$work/new"  # a copy of a read-only folder could not be cleaned up
     find "$work/new" -name __pycache__ -prune -exec rm -rf {} +
     PYTHONDONTWRITEBYTECODE=1 "$python3" "$work/new/contents/code/main.py" snapshot --sample normal >/dev/null ||
         die "The new version does not run on this computer."
 
     mkdir -p "$(dirname "$icon")"
     if [ $updating = 1 ]; then mv -T "$target" "$work/old"; fi
+    if [ -f "$icon" ]; then cp "$icon" "$work/old-icon"; fi
     placing=1
     mv -T "$work/new" "$target"
-    kpackagetool6 --type Plasma/Applet --show "$id" >/dev/null 2>&1 ||
+    kpackagetool6 --type Plasma/Applet --show "$id" >/dev/null 2>&1 9<&- ||
         die "Plasma does not accept the widget."
     mv -T "$work/icon" "$icon"
 
@@ -136,10 +153,14 @@ install_widget() {
 }
 
 uninstall_widget() {
+    if [ -d "$data" ]; then
+        wait_for_other_run
+        clean_up_earlier
+    fi
     if exists "$target"; then
         make_work_folder
         mv -T "$target" "$work/old"
-        rm -f "$icon"
+        if [ -f "$icon" ]; then mv -T "$icon" "$work/old-icon"; fi
         say "Burnglass is removed." "" \
             "If it is still in your panel: right-click the panel, choose \"Show Panel Configuration\"," \
             "move the pointer over Burnglass, and choose \"Remove\"."
@@ -164,14 +185,13 @@ main() {
     [ $# -le 1 ] || { usage >&2; exit 2; }
     [ "$(id -u)" != 0 ] || die "Run this as your own user, without sudo. Burnglass is installed for one user."
 
-    source=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/package
+    source=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/package
     # As Qt and Plasma do it: a relative XDG_DATA_HOME does not count.
     data=${XDG_DATA_HOME:-}
     [[ $data = /* ]] || data=${HOME:?}/.local/share
     widgets=$data/plasma/plasmoids
     target=$widgets/$id
     icon=$data/icons/hicolor/scalable/apps/$id.svg
-    clean_up_earlier
     $action
 }
 
