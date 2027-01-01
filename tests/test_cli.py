@@ -69,13 +69,19 @@ class SampleTest(unittest.TestCase):
                 self.assertEqual(run(command, "--sample", "normal")[0], 0)
 
 
+def use_empty_home(test):
+    """Keeps the tests away from the logs and the archive of whoever runs them."""
+    folder = tempfile.TemporaryDirectory()
+    test.addCleanup(folder.cleanup)
+    patch = mock.patch.dict(os.environ, {"HOME": folder.name, "XDG_DATA_HOME": folder.name,
+                                         "CLAUDE_CONFIG_DIR": folder.name})
+    patch.start()
+    test.addCleanup(patch.stop)
+
+
 class FailureTest(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
-        patch = mock.patch.dict(os.environ, {"HOME": folder.name, "XDG_DATA_HOME": folder.name})
-        patch.start()
-        self.addCleanup(patch.stop)
+        use_empty_home(self)
 
     def test_a_failed_scan_leaves_the_rest(self):
         for error, code in ((BurnglassError("tokens", "log_unreadable", "No."), "log_unreadable"),
@@ -150,6 +156,7 @@ class WiringTest(unittest.TestCase):
         return patch.start()
 
     def setUp(self):
+        use_empty_home(self)
         self.patch(limits, "load", return_value=LimitState())
         self.today = local_day(time.time())
 

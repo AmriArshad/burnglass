@@ -156,7 +156,7 @@ After a failure or a sign-out the last good meters stay, with their own `read_at
 | - | - |
 | `limits` | `limits_unreadable` (our own saved file), `claude_missing`, `signed_out`, `claude_old` (older than 2.1.273: only an update helps), `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer; also the usual sign of a rate limit, because Claude Code does not say why), `rate_limited` (only when the answer says so) |
 | `tokens` | `log_unreadable`, `bad_date` (some replies have an impossible date and are not counted) |
-| `archive` | `archive_unreadable`, `archive_newer` (written by a newer Burnglass) |
+| `archive` | `archive_unreadable`, `archive_newer` (written by a newer Burnglass), `archive_not_saved` (full disk or no permission), `archive_busy` (another process kept it locked for 20 seconds), `sqlite_missing` (some systems package Python's SQLite module apart) |
 | `import` | `import_not_found`, `import_unreadable`, `import_unsupported` |
 | `backend` | `python_old`; from QML itself: `python_missing`, `contract` |
 | any | `internal`: a bug in that part |
@@ -191,6 +191,20 @@ The rules of `tokens.py`:
 - **Marks.** For each file, under a hash of its path: how far it was read, its size and time, a hash of the last 1,024 bytes before that point, and the day to read it again if a date was impossible. When those bytes changed, the file is read again from the start. A last line without a line break is counted if it is complete, and read again next time.
 - **Problems.** `log_unreadable` when a file or folder cannot be read; its mark stays, so nothing is lost when it can be read again. `bad_date` for as long as a log exists with a reply that is left out for its date. The mark of that log has the first future day among them; on the day before it, the log is read again from the start. A clock that was behind therefore loses nothing.
 
+## How the history is kept
+
+The rules of `archive.py`. Everything is in one SQLite file, `history.sqlite3`, that only the user can read. A copy of that file is a full backup, as long as no scan runs and there is no `history.sqlite3-journal` beside it.
+
+- **What is in it.** For every reply that was ever counted: the hash from `tokens.py`, the day, the model and the token counts. The sums per day, model and band. The marks. The days from imports, and a hash per imported file. No text, path or project name.
+- **No reply is ever dropped or folded into a sum.** Logs can come back, from a backup or another disk, and only the hash tells that they were counted before. The price is space: about 40 bytes per reply, so about 40 MB for a million.
+- **All or nothing.** `add` and `add_import` are one transaction each. After a crash, a kill or a full disk, the file is as it was before.
+- **Several processes.** One writes at a time and the others wait, 20 seconds at most (`archive_busy`). Reading waits only for the short moment in which a writer saves. When two scans overlap, the older marks can win; the next scan then reads some lines again, which changes nothing.
+- **A file that cannot be used** is never changed, replaced or deleted: damaged, from another program, or from a newer Burnglass. Scans then stop too, so nothing is lost: the marks stay where they are, and Claude Code keeps its logs for 30 days. An empty file is what a first scan that was cut off leaves, and counts as no file.
+- **Versions.** `PRAGMA user_version` is the version of the tables. An older file is brought up to date at its first use, in the same transaction (`_STEPS`).
+- **A deleted archive** starts again from the logs that are still there. This also works when it is deleted during a scan: marks from another archive are not saved.
+- **Imports** stay apart from our own replies, and `daily` compares the two each time it is called, because our own logs can still grow. For one day and one model it takes all rows from the side with more tokens, over all bands and types together, and our own when they are equal. It never mixes: the two sides describe the same replies, so a band from one and a band from the other would count some twice. The bands on the screen are therefore those of the winning side, and when the winner changes from an import to our own logs, the cost can move in both directions while the total only grows. "One model" means all its ids (`undated_id`), because another program can write them differently. Two imports are compared in the same way.
+- **Speed**, measured with a million replies over three years and 3,000 marks, on a computer with a fast disk: `daily` 0.04 seconds (0.08 with an import), `add` with 20 new replies under 0.01, the first `add` of the whole million 11 seconds and about 550 MB of memory.
+
 ## Python modules
 
 All in `package/contents/code/burnglass/`. The types are in `contract.py`. The signatures in the stubs are the interface: keep them, or change this file in the same pull request.
@@ -211,7 +225,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
   It works out the band after it has merged a reply's repeats. When a later line raises the tokens of a reply over a limit, the whole reply moves to the higher band.
   `daily` gives one row per day, model and band. Model ids stay as the log wrote them: the price can depend on the platform, and `document.py` joins the ids of one model.
   `daily` returns `None` until a scan or an import was saved, and `[]` when one was saved and found nothing.
-- **Imports.** `add_import` runs once per `file_id`. For each day and model it keeps the higher total of our own logs and the import, and never adds them. An import that has only daily totals uses band `0`, the lowest price.
+- **Imports.** `add_import` runs once per `file_id`. For each day and model it keeps the higher total of our own logs and the import, and never adds them. An import that has only daily totals uses band `0`, the lowest price. `file_id` must change when the file's content does, for example a hash of it; the archive keeps only a hash of `source` and `file_id`. Rows for the same day, model and band are added up.
 - **Prompt bands.** Some prices are higher when the prompt of one reply is over 100,000 or 200,000 tokens. `contract.prompt_band(tokens)` gives the band of one reply: `0`, `100000` or `200000`, the largest of these that the prompt is over. The prompt is input, cache reads and cache writes together, and exactly 100,000 is still band `0`. A sum of replies has no band, so work it out per reply and keep the bands apart when you add up.
 - **cost.** List price in standard mode. All tokens in one call must be from the same band. [prices.md](prices.md) says what that leaves out and how to update the table. `price_table` raises when the table cannot be read, so that the document says so.
 - **limits.** `installed`, `signed_in` and `plan` go in; the account's email address never does. The server's `severity` words are `normal`, `warning` and `critical` today, and may change. `kind` values that are new must pass through.
@@ -223,7 +237,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 - **Never damage the sign-in.** Only `limits.py` runs `claude`, except the terminal for `claude auth login`. No other part runs `claude auth status` or stops a `claude`: that can sign the user out while the login is being renewed. "Reading must never sign the user out" in `docs/plan.md` has the reasons.
 - **After a failure** `signed_in` and `plan` stay as they were last known, unless the answer said something new. The plan name is asked again once a day and with `--force`.
 - **After a sign-in.** `force` skips the interval and the back-off, and checks the sign-in state too. It does not skip the lock.
-- **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` and the folder `empty` (where `claude` runs) by `limits.py`, the archive by `archive.py`. Use `store.write_json` for JSON.
+- **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` and the folder `empty` (where `claude` runs) by `limits.py`, `history.sqlite3` by `archive.py`. Use `store.write_json` for JSON.
 
 ## QML
 

@@ -88,6 +88,8 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 
 - Checked in the [settings reference](https://code.claude.com/docs/en/settings-reference): Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`). Sessions from Claude Desktop are kept.
 - So Burnglass keeps its own archive under `$XDG_DATA_HOME/burnglass`, as daily totals per model. A total never goes down because a log was deleted. Reading the same log twice must not count it twice.
+- That needs more than daily totals: the archive also keeps a hash and the token counts of every reply, about 40 MB for a million (measured on 31 December 2026). [data.md](data.md) says why old ones are not dropped.
+- Python's SQLite module can be a package of its own. Without it the widget shows its limits and says why there is no history. Not checked on Arch Linux.
 
 ### Importing T3 Code's history
 
@@ -140,7 +142,7 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 **Group C, side by side after B**
 
-- [ ] 6. **History archive.** Lasting daily totals that survive deleted logs. Needs 2.
+- [x] 6. **History archive.** Lasting daily totals that survive deleted logs. Needs 2.
 - [ ] 7. **Drop-down: limits, totals and models.** Needs 3 and 5.
 - [ ] 8. **Drop-down: history graph.** 1 month, 90 days, 1 year and all time, tokens or cost, with the exact number on hover. Built on sample data, then joined to 6.
 
