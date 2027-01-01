@@ -197,6 +197,7 @@ print({settings!r}.get(sys.argv[6], ""))
         self.terminal("xterm")
         with mock.patch.object(signin, "START_SECONDS", 1):
             self.assertEqual(self.sign_in(), "no_terminal")
+        time.sleep(0.5)  # a second one would need a moment to note that it runs
         self.assertEqual(self.names, ["konsole"])
 
     def test_a_scope_of_its_own(self):
