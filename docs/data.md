@@ -154,7 +154,7 @@ After a failure or a sign-out the last good meters stay, with their own `read_at
 
 | Source | Codes |
 | - | - |
-| `limits` | `limits_unreadable` (our own saved file), `claude_missing`, `signed_out`, `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer; also the usual sign of a rate limit, because Claude Code does not say why), `rate_limited` (only when the answer says so) |
+| `limits` | `limits_unreadable` (our own saved file), `claude_missing`, `signed_out`, `claude_old` (older than 2.1.273: only an update helps), `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer; also the usual sign of a rate limit, because Claude Code does not say why), `rate_limited` (only when the answer says so) |
 | `tokens` | `log_unreadable`, `bad_date` (some replies have an impossible date and are not counted) |
 | `archive` | `archive_unreadable`, `archive_newer` (written by a newer Burnglass) |
 | `import` | `import_not_found`, `import_unreadable`, `import_unsupported` |
@@ -217,9 +217,11 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 - **limits.** `installed`, `signed_in` and `plan` go in; the account's email address never does. The server's `severity` words are `normal`, `warning` and `critical` today, and may change. `kind` values that are new must pass through.
 - **Two widgets.** Each panel can have its own widget, and all of them run the same commands. `limits.py` must hold `store.locked("limits")` while it checks whether a reading is due, runs `claude` and writes `limits.json`. The second one then finds a fresh reading and does not run `claude` again. `load` needs no lock, because files are replaced in one step.
 - **When to read.** The widget runs `limits` when `next_try_at` has passed, so every try must save a new one: after a good reading `read_at` plus the interval, after a failure the end of the back-off. A back-off lasts one hour at most, because the widget does not believe a longer wait than that or the interval. A `read_at` or `next_try_at` that a wrong clock put too far ahead must not stop a reading.
-- **Back-off.** One interval, then two, four and so on, one hour at most. A missing or signed-out Claude Code is checked at every interval, because that asks no server. `--opened` can bring the next reading forward to one minute after a good one, not less: Claude Code repeats its own answer for a minute.
+- **Back-off.** One interval, then two, four and so on, one hour at most. A missing or signed-out Claude Code is checked at every interval, because there is no login to ask a server with. `--opened` can bring the next reading forward to one minute after a good one, not less: Claude Code repeats its own answer for a minute.
 - **A reading's time** is the moment before Claude Code was asked. The numbers can be up to one minute older, for the same reason.
-- **Time limit.** `limits` can take a minute when Claude Code hangs, and longer when it waits for another widget's reading.
+- **Time limit.** `limits` takes at most 185 seconds when Claude Code hangs while it is asked. The short checks afterwards normally take less than a second; each has its own limit of 65 seconds and there are at most two, so the longest is a little over 5 minutes. Waiting for another widget's reading comes on top.
+- **Never damage the sign-in.** Only `limits.py` runs `claude`, except the terminal for `claude auth login`. No other part runs `claude auth status` or stops a `claude`: that can sign the user out while the login is being renewed. "Reading must never sign the user out" in `docs/plan.md` has the reasons.
+- **After a failure** `signed_in` and `plan` stay as they were last known, unless the answer said something new. The plan name is asked again once a day and with `--force`.
 - **After a sign-in.** `force` skips the interval and the back-off, and checks the sign-in state too. It does not skip the lock.
 - **Files.** Only under `store.data_dir()`, each written by one module: `limits.json` and the folder `empty` (where `claude` runs) by `limits.py`, the archive by `archive.py`. Use `store.write_json` for JSON.
 

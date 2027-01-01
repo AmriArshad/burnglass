@@ -6,6 +6,7 @@ import sys
 import tempfile
 import threading
 import time
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -71,11 +72,12 @@ class ReadingTest(Base):
     def test_how_claude_is_called(self):
         claude = self.install()
         self.refresh()
-        status, reading = claude.calls
-        self.assertEqual(status["args"], ["auth", "status", "--json"])
+        reading, status = claude.calls
+        self.assertEqual(status["args"][-3:], ["auth", "status", "--json"])
         self.assertEqual(reading["args"][:2], ["-p", "/usage"])
         for flag in ("--safe-mode", "--no-session-persistence", "--strict-mcp-config"):
             self.assertIn(flag, reading["args"])
+        self.assertIn("--setting-sources user", " ".join(reading["args"]))
         for call in claude.calls:
             self.assertEqual((call["files"], call["mode"], call["stdin"]), ([], 0o700, ""))
             self.assertTrue(call["cwd"].startswith(str(store.data_dir())))
@@ -149,6 +151,7 @@ class EnvironmentTest(Base):
         auth = SIGNED_OUT | {"only_without_key": True, "with_key": signed_in(None, "api_key")}
         self.claude.tell(usage(), auth)
         state = self.refresh()
+        self.assertEqual(self.claude.order, ["usage", "status", "status"])
         self.assertEqual((state.status, state.signed_in, self.codes(state)), ("no_plan", True, []))
         self.assertIn("ANTHROPIC_API_KEY", self.claude.calls[-1]["env"])
 
@@ -160,8 +163,8 @@ class EnvironmentTest(Base):
     def test_other_settings_go_through(self):
         os.environ.update(HTTPS_PROXY="http://proxy.example.com", CLAUDE_CONFIG_DIR="/made-up")
         self.refresh()
+        self.assertEqual(self.claude.calls[0]["env"]["HTTPS_PROXY"], "http://proxy.example.com")
         for call in self.claude.calls:
-            self.assertEqual(call["env"]["HTTPS_PROXY"], "http://proxy.example.com")
             self.assertEqual(call["env"]["CLAUDE_CONFIG_DIR"], "/made-up")
 
 
@@ -187,13 +190,12 @@ class FailureTest(Base):
         self.fails("claude_missing", installed=False, signed_in=None, plan=None)
 
     def test_signed_out(self):
-        self.claude.tell(auth=SIGNED_OUT)
+        self.claude.tell(usage(), SIGNED_OUT)
         self.fails("signed_out", installed=True, signed_in=False, plan=None)
-        self.assertEqual(self.claude.readings, 1)  # it did not ask for limits
 
     def test_cannot_be_started(self):
         self.claude.program.write_bytes(b"\x00\x01 not a program")
-        self.fails("claude_failed", installed=True, signed_in=None)
+        self.fails("claude_failed", installed=True, signed_in=True, plan="max")
 
     def test_no_usable_answer(self):
         for story, code in (
@@ -218,7 +220,7 @@ class FailureTest(Base):
 
     @property
     def saved_good(self):
-        return {"version": 1, "tried_at": NOW, "failures": 0,
+        return {"version": 1, "tried_at": NOW, "failures": 0, "plan_at": NOW,
                 "state": limits.asdict(self.good)}
 
     def test_old_percentages_in_the_text_are_not_a_reading(self):
@@ -232,13 +234,34 @@ class FailureTest(Base):
         self.fails("no_report", signed_in=None)  # and not no_plan, which would be a guess
         self.claude.tell(auth={"text": "nonsense"})
         state = self.refresh(NOW + 600)
-        self.assertEqual((state.status, state.signed_in), ("ok", True))
+        self.assertEqual((state.status, state.signed_in, state.plan), ("ok", True, None))
 
     def test_an_answer_from_a_model_is_not_repeated_soon(self):
         self.claude.tell(usage(turns=1))
         state = self.refresh(NOW + 300)
         self.assertEqual((self.codes(state), state.next_try_at),
                          (["claude_failed"], NOW + 300 + 3600))
+
+    def test_too_old(self):
+        for text, version in ((usage(version="2.1.272"), "9.9.9"),  # it said so itself
+                              ({"text": "", "code": 1}, "2.1.168")):  # no --safe-mode
+            with self.subTest(version):
+                store.write_json(limits.FILE, self.saved_good)
+                self.claude.tell(text, version=version)
+                before = len(self.claude.calls)
+                state = self.fails("claude_old", installed=True)
+                self.assertIn("2.1.273", state.problems[0].message)
+                self.assertNotIn("status", self.claude.order[before:])
+        for call in self.claude.calls:
+            if "/usage" in call["args"]:
+                self.assertIn("--safe-mode", call["args"])
+
+    def test_not_too_old(self):
+        for version in ("2.1.273", "2.2.0", "10.0.0", "new", None):
+            with self.subTest(version):
+                store.write_json(limits.FILE, self.saved_good)
+                self.claude.tell(usage(version=version), version=version or "unknown")
+                self.fails("no_report")
 
     def test_a_plan_that_ended_clears_the_meters(self):
         self.claude.tell(usage(), signed_in(plan=None))
@@ -339,7 +362,7 @@ class WhenTest(Base):
         self.assertEqual(self.last.next_try_at, NOW + 3600)
 
     def test_signed_out_is_checked_at_every_interval(self):
-        self.claude.tell(auth=SIGNED_OUT)
+        self.claude.tell(usage(), SIGNED_OUT)
         for turn in range(5):
             self.assertTrue(self.read(NOW + 300 * turn))
 
@@ -366,11 +389,14 @@ class SavedFileTest(Base):
         self.install()
         state = {"meters": [], "problems": []}
         for text in ("{", "[]", "3", "{}", "[" * 100_000, "\udcff", json.dumps({"version": 2}),
-                     json.dumps({"version": 1, "tried_at": "x", "failures": 0, "state": state}),
-                     json.dumps({"version": 1, "tried_at": 1, "failures": 0,
+                     json.dumps({"version": 1, "tried_at": "x", "failures": 0, "plan_at": 1, "state": state}),
+                     json.dumps({"version": 1, "tried_at": 1, "failures": 0, "plan_at": 1,
                                  "state": state | {"new": 1}}),
-                     json.dumps({"version": 1, "tried_at": 1, "failures": 0, "state":
-                                 state | {"meters": [{"kind": 5, "percent": 1, "resets_at": 1}]}})):
+                     json.dumps({"version": 1, "tried_at": 1, "failures": 0, "plan_at": 1, "state":
+                                 state | {"meters": [{"kind": 5, "percent": 1, "resets_at": 1}]}}),
+                     json.dumps({"version": 1, "tried_at": 1, "failures": 0, "plan_at": 1, "state":
+                                 state | {"meters": [{"kind": "x", "percent": float("nan"),
+                                                      "resets_at": 1}]}})):
             with self.subTest(text[:90]):
                 store.data_dir().mkdir(parents=True, exist_ok=True)
                 (store.data_dir() / limits.FILE).write_bytes(text.encode(errors="surrogateescape"))
@@ -408,16 +434,24 @@ class HangingTest(Base):
         return False
 
     def test_a_hanging_command_is_ended_with_its_children(self):
-        for story in ({"usage": {"sleep": 60, "child": True}},
-                      {"auth": {"sleep": 60, "child": True}}):
+        for story, codes in (({"usage": {"sleep": 60, "child": True}}, ["claude_timeout"]),
+                             ({"auth": {"sleep": 60, "child": True}}, [])):  # limits are there
             with self.subTest(story):
                 self.claude.tell(**story)
                 started = time.monotonic()
                 state = self.refresh(force=True)
                 self.assertLess(time.monotonic() - started, 5)
-                self.assertEqual(self.codes(state), ["claude_timeout"])
+                self.assertEqual(self.codes(state), codes)
                 self.assertFalse(alive(self.claude.calls[-1]["pid"]))
                 self.assertTrue(self.child_is_gone())
+
+    def test_one_that_ignores_the_stop_signal(self):
+        self.claude.tell({"sleep": 60, "ignores_stop": True})
+        with mock.patch.object(limits, "GRACE_SECONDS", 0.5):
+            started = time.monotonic()
+            self.assertEqual(self.codes(self.refresh()), ["claude_timeout"])
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertFalse(alive(self.claude.calls[-1]["pid"]))
 
     def test_a_child_that_stays_does_not_delay_a_good_answer(self):
         self.claude.tell(answer(row()) | {"child": True})
@@ -425,31 +459,97 @@ class HangingTest(Base):
         with mock.patch.object(limits, "USAGE_SECONDS", 30):
             self.assertEqual(self.refresh().status, "ok")
         self.assertLess(time.monotonic() - started, 5)
-        self.assertTrue(self.child_is_gone())
+        os.kill(int(self.claude.child.read_text()), signal.SIGKILL)  # Burnglass leaves it alone
 
-    def test_too_much_output(self):
-        self.claude.tell({"endless": True})
+    def test_too_much_output_is_forgotten_but_not_stopped(self):
+        self.claude.tell(answer(row()) | {"blocks": 100})  # 6.5 MB
+        tracemalloc.start()
+        self.addCleanup(tracemalloc.stop)
         with mock.patch.multiple(limits, USAGE_SECONDS=30, MAX_OUTPUT=300_000):
-            started = time.monotonic()
             self.assertEqual(self.codes(self.refresh()), ["claude_failed"])
-        self.assertLess(time.monotonic() - started, 5)
+        self.assertLess(tracemalloc.get_traced_memory()[1], 3_000_000)
+        self.assertEqual(self.claude.finished.read_text(), "x")
 
     def test_a_large_answer_is_whole(self):
         self.claude.tell(answer(*[row()] * 5000, row()))
         with mock.patch.object(limits, "USAGE_SECONDS", 30):
             self.assertEqual(self.refresh().status, "ok")
 
-    def test_stopping_burnglass_stops_claude(self):
-        self.claude.tell({"sleep": 60, "child": True})
-        script = subprocess.Popen(
-            [sys.executable, backend.CODE / "main.py", "limits"], stdout=subprocess.DEVNULL)
-        for _ in range(200):
-            if self.claude.child.exists() and self.claude.child.read_text():
-                break
-            time.sleep(0.05)
-        script.terminate()
-        self.assertEqual(script.wait(10), 128 + signal.SIGTERM)
-        self.assertTrue(self.child_is_gone())
+
+class SignInTest(Base):
+    """A `claude` that ends too soon can sign the user out. docs/plan.md has the experiments."""
+
+    def setUp(self):
+        super().setUp()
+        self.install()
+
+    def asked(self, now, **how):
+        before = len(self.claude.calls)
+        self.last = self.refresh(now, **how)
+        return self.claude.order[before:]
+
+    def test_the_limits_first_and_the_status_rarely(self):
+        self.assertEqual(self.asked(NOW), ["usage", "status"])
+        self.assertEqual(self.asked(NOW + 300), ["usage"])
+        self.assertEqual(self.last.plan, "max")
+        self.assertEqual(self.asked(NOW + 600, force=True), ["usage", "status"])
+        self.assertEqual(self.asked(NOW + 86_000), ["usage"])
+        self.assertEqual(self.asked(NOW + 87_000), ["usage", "status"])
+
+    def test_no_status_after_a_failure(self):
+        for story in (usage({"rate_limits": None}), {"text": "", "code": 1}, {"sleep": 60}):
+            with self.subTest(story), mock.patch.object(limits, "USAGE_SECONDS", 1):
+                self.claude.tell(story)
+                self.assertNotIn("status", self.asked(NOW, force=True))
+
+    def test_the_status_reaches_no_server(self):
+        os.environ.update(https_proxy="http://proxy.example.com", NO_PROXY="*")
+        self.refresh()
+        call = self.claude.calls[1]
+        settings = json.loads(call["args"][call["args"].index("--settings") + 1])["env"]
+        for place in (call["env"], settings):
+            for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+                self.assertEqual(place[name], "http://127.0.0.1:9")
+            self.assertEqual((place["NO_PROXY"], place["no_proxy"]), ("", ""))
+
+    def test_a_failed_status_does_not_spoil_a_reading(self):
+        self.refresh()
+        self.claude.tell(auth={"sleep": 60})
+        with mock.patch.object(limits, "STATUS_SECONDS", 1):
+            state = self.refresh(NOW + 1, force=True)
+        self.assertEqual((state.status, state.plan, state.read_at), ("ok", "max", NOW + 1))
+
+    def test_a_new_plan_name_after_a_new_sign_in(self):
+        self.refresh()
+        self.claude.tell(usage(), SIGNED_OUT)
+        self.refresh(NOW + 300)
+        self.claude.tell(auth=signed_in("pro"))
+        self.assertEqual(self.refresh(NOW + 600).plan, "pro")
+
+    def test_time_for_a_slow_renewal(self):
+        """Claude Code itself gives up after 37 seconds at most."""
+        self.assertGreaterEqual(limits.USAGE_SECONDS, 120)
+
+    def test_stopping_burnglass_leaves_claude_alone(self):
+        for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
+            with self.subTest(number):
+                self.claude.finished.unlink(missing_ok=True)
+                self.claude.tell({"sleep": 1.5})
+                before = len(self.claude.calls)
+                script = subprocess.Popen(
+                    [sys.executable, backend.CODE / "main.py", "limits", "--force"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                for _ in range(200):
+                    if len(self.claude.calls) > before:
+                        break
+                    time.sleep(0.05)
+                script.send_signal(number)
+                script.wait(10)
+                for _ in range(100):
+                    if self.claude.finished.exists():
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(self.claude.finished.exists())
 
 
 class TwoWidgetsTest(Base):

@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 SCRIPT = """#!{python}
-import json, os, subprocess, sys, time
+import json, os, signal, subprocess, sys, time
 with open({calls!r}, "a") as out:
     out.write(json.dumps({{
         "args": sys.argv[1:], "cwd": os.getcwd(), "files": os.listdir("."),
@@ -17,18 +17,20 @@ with open({calls!r}, "a") as out:
         "group": os.getpgrp(), "stdin": sys.stdin.read(),
     }}) + "\\n")
 story = json.load(open({story!r}))
-part = story["auth" if sys.argv[1] == "auth" else "usage"]
+part = story["auth" if "auth" in sys.argv else "version" if "--version" in sys.argv else "usage"]
 if part.get("only_without_key") and "ANTHROPIC_API_KEY" in os.environ:
     part = part["with_key"]
 if part.get("child"):
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     open({child!r}, "w").write(str(child.pid))
-if part.get("endless"):
-    while True:
-        sys.stdout.write("x" * 65536)
+if part.get("ignores_stop"):
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+for _ in range(part.get("blocks", 0)):
+    sys.stdout.write("x" * 65536)
 sys.stdout.write(part.get("text", ""))
 sys.stdout.flush()
 time.sleep(part.get("sleep", 0))
+open({finished!r}, "a").write("x")
 sys.exit(part.get("code", 0))
 """
 
@@ -48,13 +50,13 @@ def row(kind="session", percent=42, **more):
             "is_active": False} | more
 
 
-def usage(report=None, text="Session", turns=0, **result):
+def usage(report=None, text="Session", turns=0, version="2.1.358", **result):
     """What `/usage` prints. `report` is the usage_report; None leaves it out."""
     message = {"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}}
     if report is not None:
         message["usage_report"] = report
     events = [
-        {"type": "system", "subtype": "init", "tools": ["Bash"]},
+        {"type": "system", "subtype": "init", "claude_code_version": version},
         message,
         {"type": "result", "subtype": "success", "is_error": False, "num_turns": turns} | result,
     ]
@@ -71,16 +73,17 @@ class FakeClaude:
     def __init__(self, folder: Path, notes: Path):
         self.program = folder / "claude"
         self._calls, self._story = notes / "calls", notes / "story"
-        self.child = notes / "child"
+        self.child, self.finished = notes / "child", notes / "finished"
         folder.mkdir(parents=True, exist_ok=True)
         self.program.write_text(SCRIPT.format(
             python=sys.executable, calls=str(self._calls), story=str(self._story),
-            child=str(self.child)))
+            child=str(self.child), finished=str(self.finished)))
         self.program.chmod(0o755)
         self.tell()
 
-    def tell(self, usage=None, auth=None):
-        story = {"auth": auth or signed_in(), "usage": usage or limits(row())}
+    def tell(self, usage=None, auth=None, version="2.1.358"):
+        story = {"auth": auth or signed_in(), "usage": usage or limits(row()),
+                 "version": {"text": version + " (Claude Code)"}}
         self._story.write_text(json.dumps(story))
 
     @property
@@ -90,8 +93,14 @@ class FakeClaude:
         return [json.loads(line) for line in self._calls.read_text().splitlines()]
 
     @property
+    def order(self) -> list[str]:
+        """What it was asked, in short."""
+        return ["status" if "auth" in args else "usage" if "/usage" in args else args[0]
+                for args in (call["args"] for call in self.calls)]
+
+    @property
     def readings(self) -> int:
-        return sum(call["args"][0] == "-p" for call in self.calls)
+        return self.order.count("usage")
 
 
 def alive(pid: int) -> bool:
