@@ -240,7 +240,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | - | - |
 | `main.qml`, `shared/`, `popup/PopupView.qml` | feature 1; feature 7 may change the drop-down's frame |
 | `panel/` | feature 4 |
-| `popup/LimitsSection.qml`, `TotalsSection.qml`, `ModelsSection.qml` | feature 7 |
+| `popup/LimitsSection.qml`, `LimitRow.qml`, `TextButton.qml`, `TotalsSection.qml`, `ModelsSection.qml` | feature 7 |
 | `popup/HistorySection.qml` | feature 8 |
 | `popup/SetupView.qml` | feature 9 |
 | `config/ConfigGeneral.qml`, `../config/main.xml` | feature 11 |
