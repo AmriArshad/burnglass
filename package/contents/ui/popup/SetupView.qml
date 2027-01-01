@@ -80,7 +80,7 @@ Item {
             text: signIn === "failed" ? i18n("The sign-in did not finish. You can try again.")
                 : signIn === "done" ? i18n("The sign-in ended, but Claude Code still says that nobody is signed in.")
                 : checkedAgain ? i18n("Claude Code still says that nobody is signed in.")
-                : i18n("Sign in once with Claude Code. A terminal opens, and your browser does the rest."),
+                : i18n("Sign in once. A terminal opens, and your browser does the rest."),
             button: i18n("Sign in"),
             action: () => backend.signIn()
         },

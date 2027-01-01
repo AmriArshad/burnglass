@@ -135,7 +135,7 @@ Sonnet 4.5      ■■■□□□□□□□     32%    198M         $88.00
 The history counts Claude Code on this computer only. ...
 ```
 
-Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each state](screenshots/dropdown-limits.png), [totals and models](screenshots/dropdown-totals.png).
+Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each state](screenshots/dropdown-limits.png), [totals and models](screenshots/dropdown-totals.png), [setup](screenshots/setup.png).
 
 - **Limits.** The hourglass and the big number belong to the most pressing limit. The others follow in the server's order, each as one row with its bar. When every limit is unknown, the big number is a dash.
   - The hourglass takes up to a quarter of the width and is as high as the rows allow. Its frame is `subtext0`, so that the number stays the heaviest.
