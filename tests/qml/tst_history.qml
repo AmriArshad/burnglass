@@ -429,6 +429,24 @@ TestCase {
         verify(!shown(section, "message") && shown(section, "heading"));
     }
 
+    function test_loading_keeps_the_place() {
+        const section = make(null);
+        section.backend.historyLoaded = false;
+        section.backend.running = ["scan", "history"];
+        section.backend.reply = { usage_today: {}, problems: [] };
+        compare(one(section, "message").text, "Loading the history…");  // not "reading logs": they were read before
+        settle(section);
+        const before = section.implicitHeight;
+        section.backend.history = makeHistory("2025-12-11", 400, varied);
+        settle(section);
+        compare(section.implicitHeight, before);
+        section.backend.history = null;
+        section.backend.reply = { usage_today: null, problems: [] };
+        compare(one(section, "message").text, "Reading Claude Code's logs…");
+        settle(section);
+        verify(section.implicitHeight < 40);
+    }
+
     function test_nothing_is_cut_off() {
         for (const width of [360, 468]) {
             const section = make(makeHistory("2025-12-11", 400, i => [123456789 + i, 1234, 5]), { width: width, period: "365d" });

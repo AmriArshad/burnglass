@@ -187,8 +187,9 @@ Item {
         visible: graph.marked >= 0
         x: graph.marked >= 0 ? graph.edge(graph.marked)
             + graph.snap((graph.columnWidth(graph.marked) - width) / 2) : 0
+        y: graph.scaleY - graph.snap(1)
         width: graph.snap(1)
-        height: parent.height
+        height: graph.height - y
         color: Mocha.text
     }
 }

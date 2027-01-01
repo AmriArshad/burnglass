@@ -23,9 +23,13 @@ ColumnLayout {
     readonly property bool withYear: ready && columns.length > 0
         && History.serial(range.to) - History.serial(columns[0].from) > 300
 
+    readonly property bool loading: !backend.historyLoaded && !("history" in backend.failures)
+    // There is a history, and it is on its way. Keep its place, so that the drop-down does not jump.
+    readonly property bool coming: loading && backend.reply !== null && backend.reply.usage_today !== null
     readonly property string message: ready ? ""
+        : coming ? i18n("Loading the history…")
         : backend.running.includes("scan") ? i18n("Reading Claude Code's logs…")
-        : !backend.historyLoaded && !("history" in backend.failures) ? i18n("Loading the history…")
+        : loading ? i18n("Loading the history…")
         : history === null ? i18n("The history is not known.")
         : i18n("No use of Claude Code found on this computer yet.")
 
@@ -55,6 +59,8 @@ ColumnLayout {
         objectName: "message"
         Layout.fillWidth: true
         visible: !section.ready
+        Layout.preferredHeight: section.coming ? periods.implicitHeight + big.height + graph.implicitHeight
+            + from.implicitHeight + 2 * Mocha.gap + Kirigami.Units.smallSpacing : implicitHeight
         text: section.message
         font.pixelSize: Mocha.textSize
         wrapMode: Text.WordWrap
@@ -153,6 +159,7 @@ ColumnLayout {
             Layout.fillWidth: true
 
             Quiet {
+                id: from
                 objectName: "from"
                 text: section.columns.length ? History.dateText(section.columns[0].from, section.withYear ? "d MMM yyyy" : "d MMM") : ""
             }

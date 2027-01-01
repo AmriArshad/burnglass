@@ -64,7 +64,7 @@ Row {
             }
             Text {
                 id: label
-                anchors.centerIn: parent
+                anchors.verticalCenter: parent.verticalCenter
                 text: choice.modelData.text
                 textFormat: Text.PlainText
                 color: choice.current ? Mocha.accent : pointer.hovered ? Mocha.text : Mocha.subtext0
