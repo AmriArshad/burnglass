@@ -45,7 +45,7 @@ scripts/screenshot.sh --help
 
 Each run installs the widget with `install.sh`, starts KWin (Wayland) and plasmashell on a virtual screen with only our widget in the panel, and takes 6 to 10 seconds. Pictures go to `build/screenshots/`, which git ignores. The container has no network.
 
-`--fits` fails when the drop-down is lower than its content, and `--saved 504x240` starts with a size that Plasma saved earlier. `python3 -m tests.support.small_home FOLDER` writes the home of a new user, whose history loads much faster than the sample data.
+`--fits` fails when the drop-down is lower or higher than its content, and `--saved 504x240` starts with a size that Plasma saved earlier. `python3 -m tests.support.small_home FOLDER` writes the home of a new user, whose history loads much faster than the sample data.
 
 `--home` copies a folder in as the home folder, for example with made-up logs in `.claude/projects/`. A fake `claude` command in `.local/bin/` is only found if the code looks there, because that folder is not in the container's `PATH`, and may be missing from Plasma's `PATH` on a real computer.
 

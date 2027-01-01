@@ -215,6 +215,11 @@ if [ "$FITS" = 1 ]; then
     bar=$(convert /out/shot.png -crop "12x$(cut -d+ -f1 <<<"${box#*x}")+$((right - 18))+$(cut -d+ -f3 <<<"$box")" \
         +repage -fill black +opaque '#585b70' -fill white -opaque '#585b70' -format '%[fx:int(mean*w*h)]' info:)
     [ "$bar" -lt 50 ] || fail "the drop-down is too low for its content ($box)"
+    # Below the last line of text there is only the margin. The edge of the window is left out.
+    inside=$((${box%%x*} - 30))x$(($(cut -d+ -f1 <<<"${box#*x}") - 12))
+    convert /out/shot.png -crop "$inside+$((right - ${box%%x*} + 15))+$(($(cut -d+ -f3 <<<"$box") + 6))" +repage /tmp/inside.png
+    used=$(convert /tmp/inside.png -bordercolor '#1e1e2e' -border 1 -fuzz 3% -trim -format '%[fx:page.y+h]' info:)
+    [ $((${inside#*x} - used)) -lt 40 ] || fail "the drop-down has an empty area below its content ($box)"
 fi
 if [ "$CROP" = 1 ]; then
     convert /out/shot.png -crop "$box" +repage /out/crop.png
