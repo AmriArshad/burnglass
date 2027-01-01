@@ -67,7 +67,7 @@ The installer needs no network. It puts the widget and its icon into your home f
 
 The drop-down shows the next step, one at a time:
 
-1. **Claude Code is missing or too old:** a button opens the page that says how to install or update it. When that is done, click "Check again" in the drop-down.
+1. **Claude Code is missing or too old:** a button opens the page that says how to install or update it. When that is done, open the drop-down again. If it is still open, click "Check again".
 2. **Not signed in:** the "Sign in" button opens a terminal with `claude auth login`. This is Claude Code's own sign-in, and you finish it in your browser. If no terminal opens, the drop-down shows the command, so that you can run it yourself. You need this only once. If you already use Claude Code, you are probably signed in, and this step does not appear.
 3. **The first reading:** the limits appear after a few seconds. If you have many Claude Code logs, the history can take a minute the first time.
 
@@ -159,7 +159,7 @@ The cost is an **estimate**: what the same tokens would cost on the Claude API a
 
 **The installer says that Python has no SQLite.** On Arch Linux, install the package `sqlite`. On other systems, look for a package with a name such as `python3-sqlite3`. Then run the installer again.
 
-**"Claude Code is too old"** Burnglass needs version 2.1.273 or newer. `claude --version` shows yours. [Update Claude Code](https://code.claude.com/docs/en/setup#update-claude-code), then click "Check again" in the drop-down.
+**"Claude Code is too old"** Burnglass needs version 2.1.273 or newer. `claude --version` shows yours. [Update Claude Code](https://code.claude.com/docs/en/setup#update-claude-code), then open the drop-down again or click "Check again".
 
 **The graph is empty or the limits are those of another account, and you use `CLAUDE_CONFIG_DIR`.** If you set that variable only in a file of your shell, such as `~/.bashrc` or `~/.zshrc`, then Plasma does not know it, and Burnglass looks in `~/.claude`. Give it to Plasma too:
 

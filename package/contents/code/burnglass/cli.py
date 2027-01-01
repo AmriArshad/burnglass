@@ -10,7 +10,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from . import archive, cost, limits, sample, signin, t3import, tokens
+from . import archive, cost, limits, sample, signin, store, t3import, tokens
 from .contract import CONTRACT_VERSION, BurnglassError, LimitState, Problem
 from .days import local_day, plausible
 from .document import document, history
@@ -109,6 +109,7 @@ def run(args: argparse.Namespace) -> dict:
         unreadable=any(p.source in ("limits", "archive") for p in problems),
         sample=args.sample,
     )
+    result["sign_in_open"] = not args.sample and store.sign_in_age() is not None
     if args.command == "history":
         result["history"] = history(rows, today, price_of, prices)
     if args.command == "import-t3":

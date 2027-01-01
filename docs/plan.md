@@ -73,7 +73,7 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
   - Without systemd, or when `systemd-run` fails or takes more than 10 seconds, `claude` starts directly, without this protection. It never starts twice: inside the scope it waits for a "go" from Burnglass first. Versions of systemd before 254 count as failed.
   - Not checked: the real shell in a real desktop session, and logging out, which still stops `claude`.
 - **What remains.** (1) A server that needs more than 30 seconds for the renewal, or an answer that is lost on the way. (2) Logging out or shutting down in the moment of a renewal: the system stops `claude` too. (3) A `claude` that still renews after 180 seconds. Each can happen to any Claude Code session, but Burnglass starts `claude` often, so it is often the one that renews. (4) Managed settings that force a proxy would give `claude auth status` its network back.
-- **How feature 9 checked the sign-in window**, on 1 January 2027: in the container with a real Konsole and a stand-in `claude`, from the click to the first reading. The real 2.1.358, without a network, prints an address, asks for a code, and ends with exit code 1 when the login fails. Not checked: a real sign-in, and terminals other than Konsole. Read in [KIO's source](https://github.com/KDE/kio/blob/master/src/gui/kterminallauncherjob.cpp), not in a document: how KDE chooses the terminal.
+- **How feature 9 checked the sign-in window**, on 1 January 2027: in the container with a real Konsole and a stand-in `claude`, from the click to the first reading. The real 2.1.358, without a network, prints an address, asks for a code, and ends with exit code 1 when the login fails. The review ran it in 19 terminals of Ubuntu 26.10. Not checked: a real sign-in, and ptyxis and wezterm, which could not run there. Read in [KIO's source](https://github.com/KDE/kio/blob/master/src/gui/kterminallauncherjob.cpp), not in a document: how KDE chooses the terminal.
 - **For features 9 and 11:** do not run `claude auth status` or any other `claude` command yourself, and never stop one. After the sign-in terminal has closed, use `backend.checkLimitsNow()` once and read `setup` and `claude`.
 
 ### Reading the tokens
@@ -165,7 +165,7 @@ Agree the JSON between the Python side and the QML side in feature 1. After that
 
 **Group D, side by side after C**
 
-- [ ] 9. **Sign-in and first run.** The guided path from a new install to the first reading.
+- [x] 9. **Sign-in and first run.** The guided path from a new install to the first reading.
 - [x] 10. **T3 Code import.** Needs 6.
 - [x] 11. **Settings.** What the panel shows, how often to read, and the import.
 

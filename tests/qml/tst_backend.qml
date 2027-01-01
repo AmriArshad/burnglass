@@ -231,6 +231,22 @@ TestCase {
         compare(backend.log.length, 2);  // once
     }
 
+    // The script decides whether a reading waits for the window. One that somebody forgot would
+    // otherwise stop the readings here for an hour.
+    function test_an_open_sign_in_window_does_not_hold_back_the_widget() {
+        const backend = makeStandIn();
+        const readings = () => backend.log.filter(x => x.startsWith("limits"));
+        backend.signIn();
+        backend.runDue(backend.clock + 10000);
+        compare(readings(), ["limits"]);
+        backend.finish("limits", 0, answer());
+        backend.checkLimitsNow();
+        compare(readings(), ["limits", "limits --force"]);
+        backend.finish("limits", 0, answer());
+        backend.finish("sign-in", 0, answer({sign_in: {result: "done", command: ""}}));
+        compare(readings(), ["limits", "limits --force", "limits --force"]);
+    }
+
     function test_history_runs_again_after_a_scan() {
         const backend = makeStandIn();
         backend.opened();

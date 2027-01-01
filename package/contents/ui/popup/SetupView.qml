@@ -27,7 +27,7 @@ Item {
         if (!reply) {
             return "";
         }
-        if (backend.running.includes("sign-in")) {
+        if (backend.running.includes("sign-in") && reply.setup === "signed_out") {
             return "signing_in";
         }
         if (signIn === "done" && reading && !welcomed) {
@@ -58,41 +58,47 @@ Item {
     // For the drop-down: this part also says what is wrong with the limits, and has the button for it
     readonly property bool explains: needed && phase !== "welcome"
 
+    // Claude Code was asked again, and it gave an answer that changed nothing.
+    readonly property bool still: checkedAgain && !backend.limitsCrashed()
     // {title, text, button, action}
     readonly property var words: ({
         "": { title: "", text: "" },
         missing: {
             title: i18n("Claude Code not found"),
-            text: checkedAgain ? i18n("It is still not there. If the installer has just ended, try once more.")
+            text: still ? i18n("It is still not there. If the installer has just ended, try once more.")
                 : i18n("Burnglass reads your limits through Claude Code. Install it first, then come back here."),
             button: i18n("How to install it"),
             action: () => openPage(installPage)
         },
         old: {
             title: i18n("Claude Code is too old"),
-            text: checkedAgain ? i18n("This is still the old version. Burnglass needs 2.1.273 or newer.")
+            text: still ? i18n("This is still the old version. Burnglass needs 2.1.273 or newer.")
                 : i18n("It does not report limits yet. Update it to version 2.1.273 or newer."),
             button: i18n("How to update it"),
             action: () => openPage(updatePage)
         },
         signed_out: {
             title: i18n("Not signed in"),
-            text: signIn === "failed" ? i18n("The sign-in did not finish. You can try again.")
-                : signIn === "done" ? i18n("The sign-in ended, but Claude Code still says that nobody is signed in.")
-                : checkedAgain ? i18n("Claude Code still says that nobody is signed in.")
+            text: reason !== "signed_out" && problem ? problem.message + " " + i18n("Its last answer was that nobody is signed in.")
+                : signIn === "failed" ? i18n("The sign-in did not finish. You can try again.")
+                : signIn === "done" && !backend.limitsCrashed() ? i18n("The sign-in ended, but Claude Code still says that nobody is signed in.")
+                : still ? i18n("Claude Code still says that nobody is signed in.")
+                : reply && reply.sign_in_open ? i18n("A sign-in window is still open. Finish there, or open a new one.")
                 : i18n("Sign in once. A terminal opens, and your browser does the rest."),
             button: i18n("Sign in"),
             action: () => backend.signIn()
         },
         signing_in: {
             title: i18n("Finish in the terminal"),
-            text: i18n("Claude Code is signing you in there and in your browser. Burnglass notices when it is done.")
+            text: still && reason === "signed_out" ? i18n("Claude Code still says that nobody is signed in. Burnglass notices when you are done there.")
+                : i18n("Claude Code is signing you in there and in your browser. Burnglass notices when it is done.")
         },
         no_terminal: {
-            title: i18n("No terminal opened"),
-            text: i18n("Open one yourself and run this command. Then check again."),
-            button: i18n("Check again"),
-            action: () => check()
+            title: signIn === "no_terminal" ? i18n("No terminal opened") : i18n("The sign-in did not start"),
+            text: still && reason === "signed_out" ? i18n("Claude Code still says that nobody is signed in. Run this command in a terminal, or try again.")
+                : i18n("Open a terminal yourself and run this command, then check again. Or try once more."),
+            button: i18n("Sign in"),
+            action: () => backend.signIn()
         },
         checking: {
             title: i18n("Signed in"),
@@ -121,7 +127,7 @@ Item {
         }
     })[phase]
 
-    readonly property bool canCheck: phase === "missing" || phase === "old" || phase === "signed_out"
+    readonly property bool canCheck: ["missing", "old", "signed_out", "signing_in", "no_terminal"].includes(phase)
     // The command to type when no terminal opened
     readonly property string command: phase !== "no_terminal" ? ""
         : backend.signInResult && backend.signInResult.command || "claude auth login"
@@ -138,8 +144,12 @@ Item {
     property bool checkedAgain: false
     property bool welcomed: false  // the sign-in led to a first reading
 
+    // The height of the text before a check, so that the buttons stay under the pointer
+    property real textHeight: 0
+
     function check() {
         checking = true;
+        textHeight = body.height;
         backend.checkLimitsNow();
     }
 
@@ -151,9 +161,8 @@ Item {
     }
     onPhaseChanged: {
         copied.stop();
-        if (phase !== "signing_in" && phase !== "checking") {
-            checkedAgain = false;
-        }
+        textHeight = 0;
+        checkedAgain = false;
         // Not here, because the phase itself depends on what they change
         if (phase === "welcome") {
             Qt.callLater(() => welcomed = signIn === "done");
@@ -215,8 +224,10 @@ Item {
                 Accessible.role: Accessible.Heading
             }
             Text {
+                id: body
                 objectName: "text"
                 Layout.fillWidth: true
+                Layout.minimumHeight: setup.textHeight
                 text: setup.words.text
                 textFormat: Text.PlainText
                 color: Mocha.subtext0
@@ -225,31 +236,47 @@ Item {
             }
         }
 
-        TextEdit {
-            id: commandText
-            objectName: "command"
-            Layout.fillWidth: true
+        RowLayout {
             visible: setup.command !== ""
-            text: setup.command
-            textFormat: TextEdit.PlainText
-            readOnly: true
-            selectByMouse: true
-            activeFocusOnTab: true
-            color: Mocha.text
-            selectionColor: Mocha.accent
-            selectedTextColor: Mocha.base
-            font.family: "monospace"
-            font.pixelSize: Mocha.textSize
-            wrapMode: TextEdit.WrapAnywhere
-            Accessible.name: text
+            spacing: Mocha.gap
+
+            TextEdit {
+                id: commandText
+                objectName: "command"
+                Layout.fillWidth: true
+                text: setup.command
+                textFormat: TextEdit.PlainText
+                readOnly: true
+                selectByMouse: true
+                activeFocusOnTab: true
+                color: Mocha.text
+                selectionColor: Mocha.accent
+                selectedTextColor: Mocha.base
+                font.family: "monospace"
+                font.pixelSize: Mocha.textSize
+                wrapMode: TextEdit.WrapAnywhere
+                Accessible.name: text
+            }
+            TextButton {
+                objectName: "copy"
+                Layout.rightMargin: -padding  // the word ends where the lines end
+                text: copied.running ? i18n("Copied") : i18n("Copy")
+                onClicked: {
+                    commandText.selectAll();
+                    commandText.copy();
+                    commandText.deselect();
+                    copied.restart();
+                }
+            }
         }
 
         RowLayout {
-            visible: setup.words.button !== undefined
+            visible: setup.words.button !== undefined || setup.canCheck
             spacing: Mocha.gap
 
             SetupButton {
                 objectName: "main"
+                visible: setup.words.button !== undefined
                 text: busy ? i18n("Checking…") : setup.words.button || ""
                 busy: setup.reading && !setup.canCheck
                 onClicked: {
@@ -259,18 +286,8 @@ Item {
                 }
             }
             TextButton {
-                objectName: "copy"
-                visible: setup.command !== ""
-                text: copied.running ? i18n("Copied") : i18n("Copy the command")
-                onClicked: {
-                    commandText.selectAll();
-                    commandText.copy();
-                    commandText.deselect();
-                    copied.restart();
-                }
-            }
-            TextButton {
                 objectName: "again"
+                Layout.leftMargin: setup.words.button === undefined ? -padding : 0  // alone: in line with the text
                 visible: setup.canCheck
                 busy: setup.reading
                 text: busy ? i18n("Checking…") : i18n("Check again")
