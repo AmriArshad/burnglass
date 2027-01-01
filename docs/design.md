@@ -92,9 +92,9 @@ Order: hourglass, 5-hour limit, weekly limit, a line, today's tokens. Another li
 
 The user can turn off each part: 5-hour limit, weekly limit, today's tokens, hourglass. One always stays. What that changes:
 
-- A limit that is turned off still joins from the moment it is nearly used, as the limit for a single model does. It can then never stop the work unseen.
+- A limit that is turned off still joins from the moment it is nearly used, as the limit for a single model does. So it does not stop the work unseen.
+- That needs a reading that is true now. When the reading is old or there is none, and neither a limit nor the hourglass is on, the hourglass joins: grey with the age, or empty.
 - The hourglass shows the most pressing limit of those in the panel, so that it fits the numbers beside it. Without any limit beside it, it shows the most pressing one of the 5-hour and the weekly limit.
-- The age of an old reading stands there when a limit or the hourglass is on.
 - Words about a broken setup always show. "No plan limits" is not a fault, and does not show when only the tokens are on.
 - The tooltip keeps everything.
 

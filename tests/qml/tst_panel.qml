@@ -349,7 +349,7 @@ TestCase {
             { tag: "no week, no glass", want: "5t", parts: "5h line tokens", old: "5h age line tokens" },
             { tag: "no tokens", want: "5wg", parts: "glass 5h week", glass: 42, old: "glass 5h week age" },
             { tag: "only the week", want: "w", parts: "week", old: "week age" },
-            { tag: "only tokens", want: "t", parts: "tokens", old: "tokens" },
+            { tag: "only tokens", want: "t", parts: "tokens", old: "glass age line tokens" },
             { tag: "glass and tokens", want: "tg", parts: "glass line tokens", glass: 42, old: "glass age line tokens" },
             { tag: "only the glass", want: "g", parts: "glass", glass: 42, old: "glass age" },
             { tag: "nothing, by hand", want: "", parts: "glass", glass: 42, old: "glass age" }
@@ -387,10 +387,24 @@ TestCase {
     }
 
     function test_hidden_parts_are_not_spoken() {
-        const s = choose(normal(r => r.limits.stale_at = noon), "t");
+        const s = choose(normal(), "t");
         compare(s.spoken, "Burnglass. 29.9M tokens today");
         verify(s.tooltip.includes("5-hour limit: 42% used"));  // the tooltip keeps everything
         compare(choose(normal(), "w").spoken, "Burnglass. Weekly limit 27% used");
+    }
+
+    function test_hidden_limits_without_a_reading() {
+        const failed = status => parts(show(choose(make([], r => r.limits.status = status), "t"), false, 32));
+        compare(failed("failed"), "glass line tokens");
+        compare(failed("ok"), "tokens");  // the server says that there are no limits
+        compare(failed("none"), "tokens");  // not asked yet
+        const signedOut = choose(normal(r => {
+            r.setup = "signed_out";
+            r.limits.stale_at = noon;
+        }), "t");
+        compare(parts(show(signedOut, false, 32)), "line tokens");  // the words are the sign
+        verify(!signedOut.showAge);
+        verify(!signedOut.spoken.includes("Old reading"));
     }
 
     function test_choice_and_setup_words() {

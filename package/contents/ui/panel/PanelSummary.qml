@@ -28,14 +28,18 @@ QtObject {
         return top ? describe(top, shorten(top.scope || top.label), top.label) : null;
     }
     // What the panel shows, null for the rest. A limit that the user hides still joins from the
-    // moment it is nearly used, as the extra one does, so that it never stops the work unseen.
+    // moment it is nearly used, as the extra one does, so that it does not stop the work unseen.
     readonly property var cells: [
         wantSession || session.level !== "normal" ? session : null,
         wantWeek || week.level !== "normal" ? week : null,
         extra]
     readonly property bool showLimits: !message && cells.some(l => l)
     // At least one thing stays, also when the settings file says otherwise.
-    readonly property bool showHourglass: wantHourglass || !(wantSession || wantWeek || wantTokens)
+    readonly property bool hourglassOn: wantHourglass || !(wantSession || wantWeek || wantTokens)
+    // Without a reading that is true now, nobody knows whether a hidden limit is nearly used. The
+    // grey or empty hourglass then says so when nothing else in the panel does.
+    readonly property bool showHourglass: hourglassOn || !message && reply !== null && !showLimits
+        && (stale || limits.status === "failed" && limits.meters.length === 0)
     // The limit that matters most now, or null when none is known. Of those in the panel, so that
     // the hourglass fits the numbers beside it; of all when the panel shows none.
     readonly property var pressing: (cells.some(l => l) ? cells : [session, week])
@@ -43,7 +47,7 @@ QtObject {
 
     readonly property bool stale: limits !== null && limits.meters.length > 0 && Format.isStale(limits, now)
     // Beside the numbers and the sand that it is about
-    readonly property bool showAge: stale && !message && (showLimits || showHourglass)
+    readonly property bool showAge: stale && !message
     // "3h": the age of a stale reading in its biggest unit. Empty when it is not known.
     readonly property string oldAge: stale && limits.read_at <= now
         ? Format.duration(now - limits.read_at).split(" ")[0] : ""
@@ -65,7 +69,7 @@ QtObject {
                 : { text: i18n("First reading…"), brief: "…", alert: false };
         }
         // Who shows only tokens needs no words about limits. A broken setup they must still see.
-        return reply.limits.status === "no_plan" && (wantSession || wantWeek || showHourglass)
+        return reply.limits.status === "no_plan" && (wantSession || wantWeek || hourglassOn)
             ? { text: i18n("No plan limits"), brief: i18nc("very short", "No plan"), alert: false } : null;
     }
 

@@ -62,6 +62,9 @@ TestCase {
     }
 
     function press(page, name) {
+        if (name === "import") {
+            tryVerify(() => part(page, name).enabled);
+        }
         mouseClick(part(page, name));
     }
 
@@ -103,6 +106,12 @@ TestCase {
         verify(page.cfg_panelSession);
     }
 
+    function test_everything_off_in_the_file() {
+        const page = make({ cfg_panelSession: false, cfg_panelWeek: false, cfg_panelTokens: false, cfg_panelHourglass: false });
+        verify(part(page, "hourglass").checked);  // as the panel shows it
+        verify(!page.cfg_panelSession && !page.cfg_panelWeek && !page.cfg_panelTokens);
+    }
+
     function test_interval() {
         const page = make({ cfg_limitMinutes: 30 });
         const box = part(page, "interval");
@@ -127,12 +136,11 @@ TestCase {
         compare(page.backend.log, [["import-t3", "--interval", "300"]]);
         verify(part(page, "importing").visible);
         verify(!part(page, "import").enabled);
-        press(page, "import");
+        mouseClick(part(page, "import"));
         compare(page.backend.log.length, 1);
 
         answer(page, { import: { days_added: 12, first_day: "2026-11-23", last_day: "2026-12-31" } });
         verify(!part(page, "importing").visible);
-        verify(part(page, "import").enabled);
         verify(message.visible);
         compare(message.type, Kirigami.MessageType.Positive);
         compare(message.text, "12 days added. The file covers 23 Nov 2026 to 31 Dec 2026.");
@@ -145,6 +153,17 @@ TestCase {
         verify(message.visible);
         compare(message.type, Kirigami.MessageType.Positive);
         compare(message.text, "Nothing new: the history already has this import (31 Dec 2026).");
+    }
+
+    function test_double_click_imports_once() {
+        const page = make();
+        press(page, "import");
+        answer(page, { import: { days_added: 12, first_day: "2026-11-23", last_day: "2026-12-31" } });
+        mouseClick(part(page, "import"));  // the second click, after a very short import
+        compare(page.backend.log.length, 1);
+        verify(part(page, "outcome").text.startsWith("12 days added."));
+        press(page, "import");  // a moment later it works again
+        compare(page.backend.log.length, 2);
     }
 
     function test_import_with_replies_left_out() {

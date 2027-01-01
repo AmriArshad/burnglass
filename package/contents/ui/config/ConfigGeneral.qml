@@ -37,6 +37,26 @@ KCM.SimpleKCM {
         automatic: false
     }
     readonly property bool importing: backend.running.includes("import-t3")
+    onImportingChanged: {
+        if (!importing) {
+            pause.restart();
+        }
+    }
+    // A short import ends before the second click of a double click. That one must not start
+    // another import, whose "nothing new" would replace the real result.
+    Timer {
+        id: pause
+        interval: 1000
+    }
+
+    // A settings file that was edited by hand can turn everything off. The panel then shows the
+    // hourglass, so say the same here.
+    Component.onCompleted: {
+        if (shownInPanel === 0) {
+            hourglass.checked = true;
+        }
+    }
+
     // How the last import ended: {type, text}, or null before the first one and while one runs.
     readonly property var importOutcome: {
         const failure = backend.failures["import-t3"];
@@ -151,7 +171,7 @@ KCM.SimpleKCM {
                 objectName: "import"
                 text: i18n("Import")
                 icon.name: "document-import"
-                enabled: !page.importing && page.cfg_sampleState === ""
+                enabled: !page.importing && !pause.running && page.cfg_sampleState === ""
                 onClicked: page.backend.importT3("")
             }
             Controls.Button {
