@@ -20,7 +20,7 @@ Usage: scripts/screenshot.sh [options]
   --screen WxH    size of the virtual screen (default 1280x900)
   --home DIR      with --state live: copied in as the home folder (made-up files only)
   --out FILE      default build/screenshots/<view>-<state>-<theme>-<panel>-<height>.png
-  --fits          fail when the drop-down is lower than its content, after the steps
+  --fits          fail when the drop-down is lower or higher than its content, after the steps
   --saved WxH     the size that Plasma saved for the drop-down when it was last closed
   --log           print the session log
 EOF
