@@ -301,7 +301,7 @@ def _version(db: sqlite3.Connection, path: Path) -> int:
         raise _unreadable()
     if version > len(_STEPS):
         raise BurnglassError("archive", "archive_newer",
-                             "The token history was written by a newer Burnglass.")
+                             "The token history was written by a newer Burnglass. Update Burnglass.")
     return version
 
 

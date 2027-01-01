@@ -84,6 +84,7 @@ class Install(unittest.TestCase):
         said = self.run_it()
         self.assertIn("is installed", said)
         self.assertIn("Add or Manage Widgets", said)
+        self.assertLess(said.index("Exit Edit Mode"), said.index("Click Burnglass"))
         self.assert_installed()
         # Nothing else in the home folder: above all nothing of Claude Code's.
         self.assertEqual([p.name for p in self.home.iterdir()], [".local"])

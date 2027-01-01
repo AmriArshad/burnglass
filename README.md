@@ -58,7 +58,8 @@ The installer needs no network. It puts the widget and its icon into your home f
 
 1. Right-click the panel and choose "Add or Manage Widgets…". Older versions of Plasma say "Add Widgets…".
 2. Search for Burnglass and drag it to the panel. If it is not in the list, close the list, wait a few seconds and open it again.
-3. Click the widget.
+3. Choose "Exit Edit Mode". Before that, a click on the widget opens Plasma's panel settings.
+4. Click the widget.
 
 ![Burnglass in the widget list](docs/screenshots/widget-list.png)
 
@@ -66,7 +67,7 @@ The installer needs no network. It puts the widget and its icon into your home f
 
 The drop-down shows the next step, one at a time:
 
-1. **Claude Code is missing or too old:** a button opens the page that says how to install or update it.
+1. **Claude Code is missing or too old:** a button opens the page that says how to install or update it. When that is done, click "Check again" in the drop-down.
 2. **Not signed in:** the "Sign in" button opens a terminal with `claude auth login`. This is Claude Code's own sign-in, and you finish it in your browser. If no terminal opens, the drop-down shows the command, so that you can run it yourself. You need this only once. If you already use Claude Code, you are probably signed in, and this step does not appear.
 3. **The first reading:** the limits appear after a few seconds. If you have many Claude Code logs, the history can take a minute the first time.
 
@@ -152,19 +153,13 @@ The cost is an **estimate**: what the same tokens would cost on the Claude API a
   - `limits.json` has the last reading of your limits: the percentages, when they reset, when they were read, the name of your plan, whether you are signed in, and why the last reading failed if it did.
 - **What is never stored:** your prompts, Claude's replies, the names of your projects and your email address. Burnglass does read the logs to count the tokens, and they contain your conversations.
 
-**One small risk that remains.** Every few hours Claude Code renews your sign-in. Because Burnglass starts Claude Code often, it is often the one during which this happens. If Claude Code is cut off in exactly that moment, you can be signed out, and have to sign in again. That can happen with any Claude Code session:
-
-- when you log out or shut down in that moment,
-- when the connection is lost or very slow in that moment,
-- when Claude Code hangs: Burnglass stops a reading that has not ended after three minutes. A normal one takes seconds.
-
-Burnglass stops Claude Code in no other case. Where systemd runs your session, as on Arch Linux and most other systems, a restart of Plasma's shell does not stop a reading either. A longer time between readings makes the risk smaller.
+**One small risk that remains.** Claude Code renews your sign-in every few hours, and often does so while Burnglass asks it for the limits. If it is cut off in exactly that moment, you may have to sign in again: for example by a shutdown, by a lost connection, or because Burnglass stops a reading that still hangs after three minutes. [docs/plan.md](docs/plan.md#signing-in) has the details.
 
 ## When something is wrong
 
 **The installer says that Python has no SQLite.** On Arch Linux, install the package `sqlite`. On other systems, look for a package with a name such as `python3-sqlite3`. Then run the installer again.
 
-**"Claude Code is too old to report limits."** Burnglass needs version 2.1.273 or newer. `claude --version` shows yours. [Update Claude Code](https://code.claude.com/docs/en/setup#update-claude-code), then open the drop-down again.
+**"Claude Code is too old"** Burnglass needs version 2.1.273 or newer. `claude --version` shows yours. [Update Claude Code](https://code.claude.com/docs/en/setup#update-claude-code), then click "Check again" in the drop-down.
 
 **The graph is empty or the limits are those of another account, and you use `CLAUDE_CONFIG_DIR`.** If you set that variable only in a file of your shell, such as `~/.bashrc` or `~/.zshrc`, then Plasma does not know it, and Burnglass looks in `~/.claude`. Give it to Plasma too:
 
@@ -191,11 +186,11 @@ mv ~/.local/share/burnglass/history.sqlite3* ~/burnglass-damaged/
 
 If you have a backup, copy it to `~/.local/share/burnglass/history.sqlite3`. Without one, Burnglass starts again from the logs that Claude Code still has, normally those of the last 30 days. Do not wait longer than that, or those days are lost too.
 
-**"The token history was written by a newer Burnglass."** Update Burnglass.
+**"The token history was written by a newer Burnglass. Update Burnglass."** An older version does not touch a history from a newer one. See [Update](#update).
 
 **"Claude Code answered without the limits."** This is often a pause that Anthropic's server asks for. The last reading stays, with its age, and Burnglass tries again by itself. If you see it often, choose a longer time between readings in the settings.
 
-**"Burnglass was updated. Log out and in to finish."** Do that. Your data is safe.
+**"Burnglass was updated. Log out and in to finish."** Do that. Your data is safe. This appears only after some updates, when the old version in your panel no longer understands the new files. Log out and in after every other update too.
 
 ## Development
 

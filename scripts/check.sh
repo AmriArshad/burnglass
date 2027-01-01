@@ -73,6 +73,9 @@ qml() {
     step "QML tests" in_container tests/qml/run.sh
     step "Install, update and remove" in_container container/install-test.sh
     step "The settings window" scripts/screenshot.sh --view settings --out build/check/settings.png
+    # A saved height that is too large must not leave an empty area below.
+    step "The drop-down fits short content" scripts/screenshot.sh --view popup --state claude-missing \
+        --saved 504x760 --fits --out build/check/short.png
 }
 plasma() {
     step "The widget in a real panel" scripts/screenshot.sh --view popup --out build/check/popup.png

@@ -29,10 +29,9 @@ exists() { [ -e "$1" ] || [ -L "$1" ]; }  # also a link that leads nowhere
 
 # Everything that is missing, so that one run tells it all.
 check_system() {
-    local missing=() tool version python
-    for tool in plasmashell kpackagetool6; do
-        command -v "$tool" >/dev/null || missing+=("$tool was not found. Burnglass needs KDE Plasma 6. Arch Linux has it in the package $([ $tool = plasmashell ] && echo plasma-workspace || echo kpackage).")
-    done
+    local missing=() version python
+    command -v plasmashell >/dev/null || missing+=("plasmashell was not found. Burnglass needs KDE Plasma 6.")
+    command -v kpackagetool6 >/dev/null || missing+=("kpackagetool6 was not found. It is part of KDE Frameworks 6. The package is called kpackagetool6 on Debian and Ubuntu, and kpackage on Arch Linux.")
     if command -v plasmashell >/dev/null; then
         # "minimal" works without a screen, for example over SSH.
         version=$(QT_QPA_PLATFORM=minimal timeout 20 plasmashell --version 2>/dev/null 9<&- | grep -oE '[0-9]+(\.[0-9]+)+' | head -n 1) || true
@@ -148,7 +147,8 @@ install_widget() {
             "  1. Right-click the panel and choose \"Add or Manage Widgets…\"." \
             "  2. Search for Burnglass, and drag it to the panel. If it is not there," \
             "     close the list, wait a few seconds and open it again." \
-            "  3. Click it. It shows what to do next."
+            "  3. Choose \"Exit Edit Mode\". Before that, a click opens Plasma's panel settings." \
+            "  4. Click Burnglass. It shows what to do next."
     fi
 }
 

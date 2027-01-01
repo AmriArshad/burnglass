@@ -29,6 +29,7 @@ FULL = {
     "engine run*run.sh": "QML tests",
     "engine run*install-test.sh": "Install, update and remove",
     "screenshot.sh*settings.png": "The settings window",
+    "screenshot.sh*claude-missing --saved 504x760 --fits*": "The drop-down fits short content",
     "screenshot.sh*popup.png": "The widget in a real panel",
     "python3*small_home*": "A made-up home",
     "screenshot.sh*small.png": "The drop-down fits a small history",
