@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtTest
+import org.kde.kirigami as Kirigami
 import "../../package/contents/ui/shared"
 import "../../package/contents/ui/panel"
 
@@ -286,6 +287,99 @@ TestCase {
         verify(s.tooltip.includes("Tokens today"));
     }
 
+    // --- What the cells show. The words above can be right while the drawing is wrong.
+
+    // The visible limits: [label, number, percent of the bar or null, old, height of the blocks]
+    function cells(view) {
+        return all(view, item => item instanceof LimitCell).map(cell => {
+            const words = texts(cell);
+            const bar = all(cell, item => item instanceof SegmentMeter)[0];
+            const drawn = all(bar, item => ["fill", "solid"].includes(item.objectName) && item.width > 0);
+            compare(drawn.length > 0, bar.known && bar.percent > 0);
+            return [words[0], words[1], bar.known ? bar.percent : null, bar.old,
+                drawn.length ? drawn[0].height / bar.height : 0];
+        });
+    }
+
+    function glassOf(view) {
+        return all(view, item => item instanceof Hourglass)[0];
+    }
+
+    function tokensOf(view) {
+        return all(view, item => item instanceof TokenCell)[0];
+    }
+
+    function colorOf(item, name) {
+        return all(item, part => part.objectName === name)[0].color;
+    }
+
+    function test_cells_normal() {
+        const view = show(make([limitOf("session", 42), limitOf("weekly_all", 67)]), false, 32);
+        compare(cells(view), [["5h", "42%", 42, false, 1], ["week", "67%", 67, false, 1]]);
+        const glass = glassOf(view);
+        compare([glass.known, glass.percent], [true, 67]);  // the most pressing one
+        verify(Qt.colorEqual(glass.usedColor, glass.Kirigami.Theme.positiveTextColor));
+        compare(texts(tokensOf(view)), ["today", "29.9M"]);
+        verify(!tokensOf(view).old);
+    }
+
+    function test_cells_after_a_reset() {
+        const view = show(make([limitOf("session", 95, "near", { resets_at: noon }), limitOf("weekly_all", 27)]),
+            false, 32);
+        compare(cells(view), [["5h", "–", null, false, 0], ["week", "27%", 27, false, 1]]);
+        compare(glassOf(view).percent, 27);
+    }
+
+    function test_cells_old() {
+        const view = show(make([limitOf("session", 85, "near"), limitOf("weekly_all", 50)], (r, backend) => {
+            r.limits.stale_at = noon;
+            backend.fail("scan", { source: "backend", code: "internal", message: "It broke." });
+        }), false, 32);
+        const rows = cells(view);
+        compare(rows.map(row => row.slice(0, 4)), [["5h", "85%", 85, true], ["week", "50%", 50, true]]);
+        verify(rows.every(row => row[4] < 0.8), "the blocks of an old reading are lower");
+        const glass = glassOf(view);
+        verify(glass.known);
+        verify(Qt.colorEqual(glass.usedColor, Qt.alpha(glass.Kirigami.Theme.textColor, 0.6)));
+        verify(tokensOf(view).old);
+        verify(all(tokensOf(view), item => item instanceof Figure)[1].opacity < 1);
+    }
+
+    function test_cells_near_and_reached() {
+        const view = show(make([limitOf("session", 85, "near"), limitOf("weekly_all", 100, "reached")]), false, 32);
+        compare(cells(view), [["5h!", "85%", 85, false, 1], ["week!", "100%", 100, false, 1]]);
+        const [near, reached] = all(view, item => item instanceof LimitCell);
+        const theme = view.Kirigami.Theme;
+        verify(Qt.colorEqual(colorOf(near, "fill"), theme.neutralTextColor));
+        verify(Qt.colorEqual(colorOf(reached, "solid"), theme.negativeTextColor));
+        compare(all(reached, item => item.objectName === "track").length, 0);  // no gaps behind it
+        const glass = glassOf(view);
+        compare(glass.percent, 100);
+        verify(Qt.colorEqual(glass.usedColor, theme.negativeTextColor));
+    }
+
+    function test_cells_not_known() {
+        const view = show(make([], r => r.usage_today = null), false, 32);
+        compare(cells(view), [["5h", "–", null, false, 0], ["week", "–", null, false, 0]]);
+        verify(!glassOf(view).known);
+        compare(all(glassOf(view), item => /sand|grain/.test(item.objectName) && item.height > 0).length, 0);
+        compare(texts(tokensOf(view)), ["today", "–"]);
+    }
+
+    function test_age_stands_on_the_line_of_the_others_data() {
+        return [24, 32, 44, 60].map(size => ({ tag: size, size: size }));
+    }
+
+    function test_age_stands_on_the_line_of_the_others(data) {
+        const view = show(normal(r => r.limits.stale_at = r.limits.read_at), false, data.size);
+        const bottom = text => {
+            const figure = all(view, item => item instanceof Figure && item.text === text)[0];
+            return figure.mapToItem(view, 0, figure.height).y;
+        };
+        compare(bottom("2m old"), bottom("42%"));
+        compare(bottom("2m old"), bottom("29.9M"));
+    }
+
     // --- How it fits
 
     function test_width_does_not_jump_data() {
@@ -406,24 +500,38 @@ TestCase {
     function test_hourglass() {
         const glass = createTemporaryObject(glassMaker, test);
         glass.settled = false;
-        const area = bottom => {
-            let sum = 0;
-            for (let row = bottom ? 4 : 0; row < (bottom ? 8 : 4); row++) {
-                sum += glass.sand(row) * glass.rows[row] * 10;
+        // Percent of a full bulb, from what is drawn: the sand, and the grain below the neck
+        const area = bottom => all(glass, item => item.objectName.startsWith("sand")
+                && Number(item.objectName.slice(4)) > 3 === bottom || bottom && item.objectName === "grain")
+            .reduce((sum, item) => sum + item.width * item.height, 0) / (14 * glass.block * glass.block) * 100;
+        let grains = 0;
+        for (const block of [2, 3, 5, 10, 14]) {
+            glass.block = block;
+            // Half a pixel in the widest row, and one pixel at the neck
+            const slack = 100 * (2.5 / block + 1 / block) / 14 + 0.1;
+            for (let percent = 0; percent <= 100; percent++) {
+                glass.percent = percent;
+                const grain = all(glass, item => item.objectName === "grain")[0];
+                if (grain) {
+                    grains++;
+                    compare(grain.x % 1, 0);
+                    compare(grain.x - 3 * block, 4 * block - grain.x - grain.width);  // in the middle
+                }
+                verify(Math.abs(area(true) - percent) <= slack, block + ": " + percent + " used: " + area(true));
+                verify(Math.abs(area(false) - 100 + percent) <= slack, block + ": " + percent + " left: " + area(false));
             }
-            return sum / 14;  // percent of a full bulb
-        };
-        for (const percent of [0, 25, 42, 50, 91, 100]) {
-            glass.percent = percent;
-            verify(Math.abs(area(true) - percent) < 2.5, percent + " used: " + area(true));
-            verify(Math.abs(area(false) - 100 + percent) < 2.5, percent + " left: " + area(false));
         }
+        verify(grains > 100);
+        glass.block = 10;
         glass.percent = 0.1;
         verify(glass.sand(7) > 0);
         glass.percent = 99.9;
         verify(glass.sand(3) > 0);
         glass.known = false;
         compare(area(true) + area(false), 0);
+        glass.known = true;
+        glass.percent = 0;
+        compare(area(true), 0);
     }
 
     function test_figure() {

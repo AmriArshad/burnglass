@@ -14,6 +14,8 @@ Item {
     property int gap: 3
     property int fixedWidth: 0
     property int below: 0
+    // Where the number stands, counted from the top
+    readonly property int line: implicitHeight - below
 
     readonly property int labelGap: Math.max(gap, Math.round(labelSize * 0.3))
 

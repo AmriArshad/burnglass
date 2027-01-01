@@ -151,20 +151,38 @@ MouseArea {
             }
         }
 
-        // How old, right beside the numbers that are old.
-        Text {
+        // How old, right beside the numbers that are old, and on the same line.
+        Item {
+            id: age
             Layout.alignment: Qt.AlignCenter
+            readonly property string word: i18nc("an old reading, after its age: 3h old", "old")
             visible: panel.summary.stale && panel.summary.message === null
-            text: (panel.summary.oldAge ? panel.summary.oldAge + (panel.stacked ? "\n" : " ") : "")
-                + i18nc("an old reading, after its age: 3h old", "old")
-            textFormat: Text.PlainText
-            horizontalAlignment: panel.vertical ? Text.AlignHCenter : Text.AlignLeft
-            color: Kirigami.Theme.textColor
-            font.family: Kirigami.Theme.defaultFont.family
-            font.pixelSize: panel.labelSize
-            font.weight: Font.Bold
-            lineHeight: 0.9
-            Accessible.ignored: true
+            implicitWidth: panel.vertical ? panel.inner : ageLine.implicitWidth
+            implicitHeight: panel.vertical ? ageStack.implicitHeight : tokens.implicitHeight
+
+            Figure {
+                id: ageLine
+                visible: !panel.vertical
+                y: tokens.line - height
+                text: panel.summary.oldAge ? panel.summary.oldAge + " " + age.word : age.word
+                color: Kirigami.Theme.textColor
+                size: panel.labelSize
+                weight: Font.Bold
+            }
+            Text {
+                id: ageStack
+                visible: panel.vertical
+                width: parent.width
+                text: panel.summary.oldAge ? panel.summary.oldAge + "\n" + age.word : age.word
+                textFormat: Text.PlainText
+                horizontalAlignment: Text.AlignHCenter
+                color: Kirigami.Theme.textColor
+                font.family: Kirigami.Theme.defaultFont.family
+                font.pixelSize: panel.labelSize
+                font.weight: Font.Bold
+                lineHeight: 0.9
+                Accessible.ignored: true
+            }
         }
 
         Rectangle {
@@ -176,6 +194,7 @@ MouseArea {
         }
 
         TokenCell {
+            id: tokens
             Layout.alignment: Qt.AlignCenter
             visible: panel.summary.showTokens
             text: panel.vertical ? panel.summary.tokensBrief : panel.summary.tokensText

@@ -16,7 +16,7 @@ Burnglass looks like the energy bar of an old game console: square blocks, one h
 
 | Part | Use |
 | - | - |
-| `Hourglass` | The mark. A grid of 7 by 10 blocks; `block` sets the size. The bottom sand is what is used, the top sand is what is left, and the areas are the true percentage. One per screen. |
+| `Hourglass` | The mark. A grid of 7 by 10 blocks; `block` sets the size. The bottom sand is what is used, the top sand is what is left, and the areas are the true percentage, the falling grain included. One per screen. |
 | `SegmentMeter` | The bar for every percentage: limits, and shares of models. 10 blocks of 10% each, or 5 when it is narrower than 48 pixels. |
 | `Figure` | Numbers and short labels, as tall as their digits, with tabular figures. `reserve: "100%"` keeps the place of the longest text, so nothing moves. `fit` makes a long text smaller. |
 
@@ -28,15 +28,18 @@ In the drop-down, use the meanings in [`Mocha.qml`](../package/contents/ui/share
 
 | Meaning | Drop-down | Panel |
 | - | - | - |
-| Ember: the sand that is used, the product name, the chosen tab | `accent` (peach) | the level's colour |
-| Level: normal, near, reached | `level.normal`, `.near`, `.reached` | `positiveTextColor`, `neutralTextColor`, `negativeTextColor` |
+| Brand: the product name, the chosen tab, the graph, share bars | `accent` (peach) | not used |
+| Level, in bars and in the sand that is used: normal, near, reached | `level.normal`, `.near`, `.reached` | `positiveTextColor`, `neutralTextColor`, `negativeTextColor` |
 | Numbers | `text` | `textColor` |
 | Labels | `subtext0` | `textColor`, 75% |
 | Sand that is left | `surface2` | `textColor`, 30% |
 | Empty blocks | `surface0` | `textColor`, 22% |
+| Old reading: number | `oldText` (overlay1) | `textColor`, 65% |
+| Old reading: blocks and used sand | `oldFill` (overlay0) | `textColor`, 70% and 60% |
+| Not known: the dash and the dots | `unknown` (overlay0) | `textColor`, 65% and 50% |
 | Lines | `line` | `textColor`, 25% |
 
-Green, yellow and red in bars and sand mean a level and nothing else. Numbers keep the text colour at every level, because the level colours are too weak for text on a light panel. Token types have their own colours in `tokenType`.
+Green, yellow and red in bars and sand mean a level and nothing else. So the sand is red at 100%, in the panel and in the drop-down. Numbers keep the text colour at every level, because the level colours are too weak for text on a light panel. Token types have their own colours in `tokenType`.
 
 ## Values and their shapes
 
@@ -85,9 +88,9 @@ In the panel the sizes follow its thickness, up to 2.3 times the user's font.
 
 ## The panel
 
-Order: hourglass, 5-hour limit, weekly limit, a line, today's tokens. Another limit, such as one for a single model, joins only from the moment it is nearly used. From 40 pixels on, and in vertical panels, labels stand above the numbers. Narrow vertical panels leave out the percent sign to keep the digits big. The width stays the same while the numbers change; only another state changes it.
+Order: hourglass, 5-hour limit, weekly limit, a line, today's tokens. Another limit, such as one for a single model, joins only from the moment it is nearly used. When the widget itself is at least 40 pixels high (Plasma keeps a margin, so that is a panel of about 50), and in vertical panels, labels stand above the numbers. Narrow vertical panels leave out the percent sign to keep the digits big. The width stays the same while the numbers change; only another state changes it.
 
-Problems with setup replace the limits by a few words. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
+Problems with setup replace the limits by a few words. After a sign-out the old limits are then only in the tooltip and the drop-down. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
 
 ## The drop-down (features 7, 8 and 9)
 
@@ -122,6 +125,13 @@ The history counts Claude Code on this computer only. ...
 ```
 
 - **Limits.** The hourglass and the big number belong to the most pressing limit. The others follow in the server's order, each as one row with its bar. When every limit is unknown, the big number is a dash.
+- **Old reading.** Every limit keeps its row, in the old colours, and the age in the heading begins with "Old reading".
 - **Graph.** The period also applies to the totals and the models below it. The chosen period and unit are peach and bold with a line under them, so that colour is not the only signal.
+  - **Exact number.** A thin vertical line marks the day under the pointer, and the total in the heading is replaced by the date and the exact number of that day: "Tue 12 Jan · 31,204,518 tokens". No floating box. It goes back when the pointer leaves. With keyboard focus, the left and right arrows move the line, and Escape removes it.
+  - **Incomplete period.** When `first_day` is later than the period's `from`, a small text beside the total says "history starts 14 Dec".
+  - **First scan.** While `backend.running` has `scan` and there is no usage yet, graph, totals and models give way to one line: "Reading Claude Code's logs…". Not "nothing read yet", and no zeros.
+- **Totals.** "Cache write" is one column with one sum. Its label has two small swatches, for 5 minutes and 1 hour, and the stacked bar keeps both colours. Every other label has one swatch. All colours are in `tokenType`.
 - **Models.** Share bars are peach, because a share is not a level.
-- **Setup.** `SetupView` takes the place of the limits: an hourglass without sand, one sentence, and one button.
+- **Setup** (`SetupView`): one sentence and one button.
+  - Without a reading it takes the place of the limits, and has an hourglass without sand.
+  - With an old reading (signed out, or Claude Code missing) it stands above the limits. They stay visible as old, and the only hourglass is theirs.

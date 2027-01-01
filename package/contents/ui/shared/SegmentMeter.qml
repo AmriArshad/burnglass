@@ -66,6 +66,8 @@ Item {
             height: meter.height
 
             Rectangle {
+                objectName: "track"
+                visible: !meter.full  // a fill that lets light through would show the gaps
                 readonly property int dot: Math.max(1, Math.round(Math.min(block.width, block.height) / 2))
                 x: Math.floor((parent.width - width) / 2)
                 y: meter.known ? parent.height - height : Math.floor((parent.height - height) / 2)

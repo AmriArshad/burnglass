@@ -36,6 +36,10 @@ QtObject {
     readonly property color accent: peach
     readonly property color line: surface0
     readonly property var level: ({ normal: green, near: yellow, reached: red })
+    // An old reading, and a value that is not known
+    readonly property color oldText: overlay1
+    readonly property color oldFill: overlay0
+    readonly property color unknown: overlay0
     readonly property var tokenType: ({
         input: blue,
         cache_read: teal,

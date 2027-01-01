@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 // The Burnglass hourglass, drawn from square blocks on a grid of 7 by 10.
 // The sand at the bottom is what is used, the sand at the top is what is left. Both bulbs hold 14
-// blocks, so the area of the sand is the true percentage.
+// blocks, so the area of the sand is the true percentage. The falling grain is part of that area.
 import QtQuick
 import org.kde.kirigami as Kirigami
 
@@ -38,8 +38,24 @@ Item {
         }
     }
 
+    // The grain that is falling: about half a block wide and exactly in the middle. It is there
+    // only while the pile below it is at least one block and leaves room for it.
+    readonly property int grain: {
+        const half = Math.round(block / 2);
+        const side = (block - half) % 2 === 0 ? half : half > 1 ? half - 1 : half + 1;
+        const falls = known && shown < 75 && 14 * shown / 100 - side * side / (block * block) >= 1;
+        return falls ? side : 0;
+    }
+
     // The height in pixels of the sand in a row. Each bulb fills from its lowest row up.
     function sand(row: int): int {
+        const pixels = Math.round(share(row) * block);
+        // A pixel stays when little is used or little is left.
+        return (row === 3 || row === 7) && share(row) > 0 ? Math.max(1, pixels) : pixels;
+    }
+
+    // The part of a row that is full, 0 to 1
+    function share(row: int): real {
         if (!known) {
             return 0;
         }
@@ -49,11 +65,9 @@ Item {
         for (let i = row + 1; i <= last; i++) {
             below += rows[i];
         }
-        const amount = 14 * (top ? 1 - shown / 100 : shown / 100);
-        const part = Math.max(0, Math.min(1, (amount - below) / rows[row]));
-        const pixels = Math.round(part * block);
-        // A pixel stays when little is used or little is left.
-        return row === last && part > 0 ? Math.max(1, pixels) : pixels;
+        const amount = 14 * (top ? 1 - shown / 100 : shown / 100)
+            - (top ? 0 : grain * grain / (block * block));
+        return Math.max(0, Math.min(1, (amount - below) / rows[row]));
     }
 
     Item {
@@ -98,22 +112,23 @@ Item {
                 }
                 Rectangle {
                     objectName: "sand" + line.index
-                    x: line.inner * glass.block
+                    // Less than half a pixel of sand is a small heap, not a full row.
+                    readonly property bool heap: Math.round(glass.share(line.index) * glass.block) === 0
+                    x: heap ? 3 * glass.block : line.inner * glass.block
                     y: parent.height - height
-                    width: line.modelData * glass.block
+                    width: heap ? glass.block : line.modelData * glass.block
                     height: glass.sand(line.index)
                     color: line.index < 4 ? glass.leftColor : glass.usedColor
                 }
             }
         }
-        // The grain that is falling, while there is sand on both sides and room for it.
         Rectangle {
             objectName: "grain"
-            visible: glass.known && glass.shown > 0 && glass.shown < 75
-            x: 3 * glass.block
-            y: 5 * glass.block
-            width: glass.block
-            height: glass.block
+            visible: glass.grain > 0
+            x: 3 * glass.block + (glass.block - width) / 2
+            y: 5 * glass.block + (glass.block - height) / 2
+            width: glass.grain
+            height: glass.grain
             color: glass.usedColor
         }
     }
