@@ -520,6 +520,25 @@ TestCase {
         compare(bottom("2m old"), bottom("29.9M"));
     }
 
+    function test_words_stand_on_the_line_of_the_tokens_data() {
+        return test_age_stands_on_the_line_of_the_others_data();
+    }
+
+    function test_words_stand_on_the_line_of_the_tokens(data) {
+        const view = show(make([], r => r.setup = "signed_out"), false, data.size);
+        const bottom = text => {
+            const figure = all(view, item => item instanceof Figure && item.text === text)[0];
+            return figure.mapToItem(view, 0, figure.height).y;
+        };
+        compare(bottom("Not signed in"), bottom("29.9M"));
+        // Alone, they are in the middle.
+        const alone = show(make([], r => r.setup = "first_run"), false, data.size);
+        const words = all(alone, item => item instanceof Figure && item.text !== "")[0];
+        alone.summary.wantTokens = false;
+        wait(20);
+        verify(Math.abs(words.mapToItem(alone, 0, words.height / 2).y - alone.height / 2) <= 1);
+    }
+
     // --- How it fits
 
     function test_width_does_not_jump_data() {

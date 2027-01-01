@@ -109,13 +109,21 @@ MouseArea {
             leftColor: Qt.alpha(Kirigami.Theme.textColor, 0.3)
         }
 
-        Figure {
+        // Words in place of the limits. Beside the tokens they stand on the same line.
+        Item {
             Layout.alignment: Qt.AlignCenter
             visible: panel.summary.message !== null && !panel.vertical
-            text: panel.summary.message ? panel.summary.message.text : ""
-            color: Kirigami.Theme.textColor
-            size: Math.min(panel.userSize * 1.2, panel.thickness * 0.55)
-            weight: panel.summary.message && panel.summary.message.alert ? Font.Bold : Font.Normal
+            implicitWidth: words.implicitWidth
+            implicitHeight: panel.summary.showTokens ? tokens.implicitHeight : words.implicitHeight
+
+            Figure {
+                id: words
+                y: parent.height - height
+                text: panel.summary.message ? panel.summary.message.text : ""
+                color: Kirigami.Theme.textColor
+                size: Math.min(panel.userSize * 1.2, panel.thickness * 0.55)
+                weight: panel.summary.message && panel.summary.message.alert ? Font.Bold : Font.Normal
+            }
         }
         Text {
             Layout.alignment: Qt.AlignCenter

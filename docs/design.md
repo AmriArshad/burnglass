@@ -98,7 +98,7 @@ The user can turn off each part: 5-hour limit, weekly limit, today's tokens, hou
 - Words about a broken setup always show. "No plan limits" is not a fault, and does not show when only the tokens are on.
 - The tooltip keeps everything.
 
-Problems with setup replace the limits by a few words. After a sign-out the old limits are then only in the tooltip and the drop-down. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
+Problems with setup replace the limits by a few words, on the same line as the token count. After a sign-out the old limits are then only in the tooltip and the drop-down. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
 
 ## The drop-down (features 7, 8 and 9)
 
