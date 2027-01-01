@@ -79,11 +79,12 @@ QtObject {
     }
 
     // --- Today's tokens
-    // The count is not moving with the logs any more: nothing answered for a while, or reading
-    // the logs fails as a whole.
+    // The count may be behind the logs: nothing answered for a while, or the logs, or some of
+    // them, could not be read.
     readonly property bool tokensOld: reply !== null && (now - reply.generated_at > 600
         || "scan" in backend.failures
-        || (backend.commandProblems.scan || []).some(p => p.code === "internal" || p.source === "archive"))
+        || (backend.commandProblems.scan || []).some(p => p.source === "archive"
+            || p.code === "internal" || p.code === "log_unreadable"))
     readonly property var tokens: {
         if (!reply || !reply.usage_today || dayOf(reply.generated_at) !== dayOf(now)) {
             return null;  // not known, or it is yesterday's

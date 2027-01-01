@@ -54,7 +54,7 @@ Green, yellow and red in bars and sand mean a level and nothing else. So the san
 
 - A bar never looks full below 100%, and never empty above 0%.
 - After `resets_at` the old percent is not shown at all.
-- A token count that is behind is paler. Yesterday's count is never shown as today's.
+- A token count that may be behind is paler, also when some of the logs cannot be read. Yesterday's count is never shown as today's.
 
 ## Type
 

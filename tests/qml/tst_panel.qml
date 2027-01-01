@@ -282,9 +282,12 @@ TestCase {
         verify(s.tokensOld);
         verify(s.tooltip.includes("or more (not up to date)"));
         for (const [problem, old] of [[{ source: "archive", code: "archive_unreadable" }, true],
-                [{ source: "tokens", code: "internal" }, true], [{ source: "tokens", code: "log_unreadable" }, false]]) {
+                [{ source: "tokens", code: "internal" }, true], [{ source: "tokens", code: "log_unreadable" }, true],
+                [{ source: "tokens", code: "bad_date" }, false]]) {
             const one = normal((r, backend) => backend.commandProblems = { scan: [problem] });
             compare(one.tokensOld, old, problem.code);
+            compare(one.tooltip.includes("or more (not up to date)"), old, problem.code);
+            compare(tokensOf(show(one, false, 32)).old, old, problem.code);
         }
         const later = normal((r, backend) => backend.clock = noon + 601);
         verify(later.tokensOld);
