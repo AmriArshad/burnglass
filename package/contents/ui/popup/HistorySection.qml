@@ -101,7 +101,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: section.ready
         // Beside the total, or below it when there is no room. The same while a day is marked.
-        readonly property bool below: section.incomplete
+        readonly property bool below: section.incomplete && width > 0
             && sum.advanceWidth + Mocha.gap + starts.implicitWidth > width
         implicitHeight: big.height + (below ? starts.implicitHeight : 0)
 

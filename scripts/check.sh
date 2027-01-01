@@ -44,6 +44,12 @@ if [ $quick = 0 ]; then
         step "QML lint" in_container python3 scripts/lint_qml.py
         step "QML tests" in_container tests/qml/run.sh
         step "The widget in a real panel" scripts/screenshot.sh --view popup --out build/check/popup.png
+        # A new user's history comes so fast that an old, lower size of the window can win.
+        rm -rf build/check/home
+        step "A made-up home" python3 -m tests.support.small_home build/check/home
+        small=(scripts/screenshot.sh --view popup --state live --home build/check/home --screen 1280x1200 --fits)
+        step "The drop-down fits a small history" "${small[@]}" --out build/check/small.png
+        step "The drop-down ignores a saved height" "${small[@]}" --saved 504x240 --out build/check/saved.png
         step "The settings window" scripts/screenshot.sh --view settings --out build/check/settings.png
     else
         echo "check: no image $image. Start $engine and run scripts/container-build.sh" >&2
