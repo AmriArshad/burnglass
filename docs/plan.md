@@ -72,6 +72,8 @@ T3 Code's usage page has a period switch and a switch between cost, tokens and l
 
 - Possible, from its [source](https://github.com/pingdotgg/t3code), read on 1 January 2027: the server keeps `usage-scan-cache-v23.json` in its state folder (`userdata` under its base folder), with usage records that stay after Claude Code deletes the transcript. Its default is 92 days (`usageHistoryRetentionDays`), and it can be set to `unlimited`.
 - The file is internal, compact and versioned (the name was `v23` that day), so support the versions that you can test and refuse others with a clear message. Not checked: a real file from a real install.
+- Read again on 1 January 2027 at commit `ad49dc16b87e309e4b267507a85ca9fbbd06d311`, with the last commit of every version from 4 to 23: the file has one row per reply, with its time and the ids from Claude Code's log, so local days and prompt bands can be worked out. Since version 20 (December 2026) there is a second file, `.changes`, that an import must read too. The one-hour cache writes are marked since version 13 (November 2026). Burnglass reads 13 to 23; the stable releases 0.1.13 to 0.1.18 wrote 17, 18, 21 and 23. [data.md](data.md) has the details.
+- **Not checked: a file that T3 Code's own code wrote.** The tests use files that were made by hand from its source. T3 Code's code was not run. The owner's real file is the first real test.
 - Import only the Claude records, read only, once per file. Days that both sources cover must not be counted twice.
 
 ### What the graph can and cannot count

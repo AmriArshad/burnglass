@@ -165,6 +165,18 @@ class OverlapTest(Case):
             DayUsage("2026-03-09", OPUS, Tokens(input=9, output=8), 1)])
 
 
+    def test_replies_without_ids(self):
+        cache = self.cache(reply(AT, 5, None), reply(AT, 6, None), reply(AT + 1, 5, None))
+        copy = cache.entry([cache.row(reply(AT, 5, None))])
+        cache.files["/made-up/fork.jsonl"] = copy
+        t3import.import_history(cache.write(self.file))
+        self.assertEqual(archive.daily(), [DayUsage(DAY, OPUS, Tokens(output=16), 3)])
+
+    def test_names_that_no_model_has(self):
+        self.load(reply(AT, 5), *(reply(AT, 1, x, x) for x in ("", "<synthetic>", "a\nb")))
+        self.assertEqual([(row.model, row.tokens.output) for row in archive.daily()], [(OPUS, 5)])
+
+
 class ChangesTest(Case):
     def setUp(self):
         super().setUp()
@@ -220,7 +232,7 @@ class UsualPlaceTest(Case):
             self.usual()
 
     def test_nothing_there(self):
-        for make in (lambda: None, lambda: self.folder(".t3"), lambda: (
+        for make in ((self.home / ".t3").touch, (self.home / ".t3").unlink, lambda: self.folder(".t3"), lambda: (
                 self.home / ".t3/userdata/usage-summary-cache.json").write_text("{}")):
             make()
             with self.assertRaises(BurnglassError) as caught:
@@ -385,12 +397,19 @@ class PiecesTest(Case):
         self.assertLess(tracemalloc.get_traced_memory()[1], size / 2)
 
     def test_one_endless_value_is_refused(self):
-        self.file.write_text('{"a":"' + "x" * 5000)
+        self.file.write_text('{"a":"' + "x" * 200_000)
         with mock.patch.object(t3import, "LONGEST_VALUE", 1000), \
                 mock.patch.object(t3import, "CHUNK", 100), open(self.file, "rb") as file:
             with self.assertRaises(t3import._Broken):
                 t3import._read(file)
-            self.assertLess(file.tell(), 5000 + 10)
+            self.assertLess(file.tell(), 50_000)
+
+    def test_a_number_goes_on_in_the_next_piece(self):
+        self.file.write_text("123,")
+        with mock.patch.object(t3import, "CHUNK", 1), open(self.file, "rb") as file:
+            text = t3import._Json(file)
+            self.assertEqual(text.value(), 123)
+            text.detach()
 
 
 class PrivacyTest(Case):
