@@ -6,6 +6,11 @@ QtObject {
     id: summary
 
     required property Backend backend
+    // What the user wants to see in the panel (settings)
+    property bool wantSession: true
+    property bool wantWeek: true
+    property bool wantTokens: true
+    property bool wantHourglass: true
 
     readonly property var reply: backend.reply
     readonly property int now: backend.now
@@ -22,11 +27,27 @@ QtObject {
         const top = others.reduce((a, b) => a && a.percent >= b.percent ? a : b, null);
         return top ? describe(top, shorten(top.scope || top.label), top.label) : null;
     }
-    // The limit that matters most now, or null when none is known.
-    readonly property var pressing: [session, week, extra]
+    // What the panel shows, null for the rest. A limit that the user hides still joins from the
+    // moment it is nearly used, as the extra one does, so that it does not stop the work unseen.
+    readonly property var cells: [
+        wantSession || session.level !== "normal" ? session : null,
+        wantWeek || week.level !== "normal" ? week : null,
+        extra]
+    readonly property bool showLimits: !message && cells.some(l => l)
+    // At least one thing stays, also when the settings file says otherwise.
+    readonly property bool hourglassOn: wantHourglass || !(wantSession || wantWeek || wantTokens)
+    // Without a reading that is true now, nobody knows whether a hidden limit is nearly used. The
+    // grey or empty hourglass then says so when nothing else in the panel does.
+    readonly property bool showHourglass: hourglassOn || !message && reply !== null && !showLimits
+        && (stale || limits.status === "failed" && limits.meters.length === 0)
+    // The limit that matters most now, or null when none is known. Of those in the panel, so that
+    // the hourglass fits the numbers beside it; of all when the panel shows none.
+    readonly property var pressing: (cells.some(l => l) ? cells : [session, week])
         .reduce((a, b) => b && b.percent !== null && (!a || b.percent > a.percent) ? b : a, null)
 
     readonly property bool stale: limits !== null && limits.meters.length > 0 && Format.isStale(limits, now)
+    // Beside the numbers and the sand that it is about
+    readonly property bool showAge: stale && !message
     // "3h": the age of a stale reading in its biggest unit. Empty when it is not known.
     readonly property string oldAge: stale && limits.read_at <= now
         ? Format.duration(now - limits.read_at).split(" ")[0] : ""
@@ -47,7 +68,8 @@ QtObject {
                 ? { text: i18n("No reading"), brief: i18nc("very short", "Error"), alert: true }
                 : { text: i18n("First reading…"), brief: "…", alert: false };
         }
-        return reply.limits.status === "no_plan"
+        // Who shows only tokens needs no words about limits. A broken setup they must still see.
+        return reply.limits.status === "no_plan" && (wantSession || wantWeek || hourglassOn)
             ? { text: i18n("No plan limits"), brief: i18nc("very short", "No plan"), alert: false } : null;
     }
 
@@ -66,7 +88,7 @@ QtObject {
     readonly property string tokensText: tokens === null ? "–" : Format.tokens(tokens)
     readonly property string tokensBrief: tokens === null ? "–" : brief(tokens)
     // Before Claude Code works, a zero says nothing.
-    readonly property bool showTokens: !message || reply !== null && (reply.setup === "ready" || tokens > 0)
+    readonly property bool showTokens: wantTokens && (!message || reply !== null && (reply.setup === "ready" || tokens > 0))
 
     // --- In words. A Plasma tooltip shows eight lines at most.
     readonly property string title: reply && reply.sample ? i18n("Burnglass (sample data)") : i18n("Burnglass")
@@ -93,9 +115,9 @@ QtObject {
         return known.concat(backend.problems.slice(0, 8 - known.length).map(p => p.message)).join("\n");
     }
     readonly property string spoken: {
-        const parts = message ? [message.text] : [session, week, extra].filter(l => l).map(l =>
+        const parts = message ? [message.text] : cells.filter(l => l).map(l =>
             l.percent === null ? i18n("%1 not known", l.name) : i18n("%1 %2 used", l.name, Format.percent(l.percent)));
-        if (!message && stale) {
+        if (showAge) {
             parts.push(i18n("Old reading"));
         }
         if (showTokens) {

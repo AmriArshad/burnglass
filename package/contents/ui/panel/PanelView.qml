@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
-// The widget in the panel: the hourglass, the limits and today's tokens.
+// The widget in the panel: the hourglass, the limits and today's tokens, as far as the user
+// wants them (PanelSummary decides).
 // Colours come from the Plasma theme only. docs/design.md says why it looks like this.
 import QtQuick
 import QtQuick.Layouts
@@ -96,6 +97,7 @@ MouseArea {
 
         Hourglass {
             id: glass
+            visible: panel.summary.showHourglass
             Layout.alignment: Qt.AlignCenter
             readonly property var limit: panel.summary.message ? null : panel.summary.pressing
             readonly property string level: limit ? limit.level : "normal"
@@ -137,7 +139,7 @@ MouseArea {
             LimitCell {
                 Layout.alignment: Qt.AlignCenter
                 required property int index
-                limit: [panel.summary.session, panel.summary.week, panel.summary.extra][index]
+                limit: panel.summary.cells[index]
                 visible: panel.summary.message === null && limit !== null
                 pressing: limit !== null && panel.summary.pressing === limit
                 old: panel.summary.stale
@@ -156,14 +158,15 @@ MouseArea {
             id: age
             Layout.alignment: Qt.AlignCenter
             readonly property string word: i18nc("an old reading, after its age: 3h old", "old")
-            visible: panel.summary.stale && panel.summary.message === null
+            visible: panel.summary.showAge
             implicitWidth: panel.vertical ? panel.inner : ageLine.implicitWidth
             implicitHeight: panel.vertical ? ageStack.implicitHeight : tokens.implicitHeight
 
             Figure {
                 id: ageLine
                 visible: !panel.vertical
-                y: tokens.line - height
+                y: panel.summary.showLimits || panel.summary.showTokens ? tokens.line - height
+                    : Math.round((parent.height - height) / 2)  // only the hourglass is beside it
                 text: panel.summary.oldAge ? panel.summary.oldAge + " " + age.word : age.word
                 color: Kirigami.Theme.textColor
                 size: panel.labelSize
@@ -188,6 +191,7 @@ MouseArea {
         Rectangle {
             Layout.alignment: Qt.AlignCenter
             visible: panel.summary.showTokens
+                && (panel.summary.message !== null || panel.summary.showHourglass || panel.summary.showLimits)
             Layout.preferredWidth: panel.vertical ? Math.round(panel.inner * 0.6) : 1
             Layout.preferredHeight: panel.vertical ? 1 : Math.round(panel.inner * 0.7)
             color: Qt.alpha(Kirigami.Theme.textColor, 0.25)
@@ -205,7 +209,7 @@ MouseArea {
             gap: panel.gap
             fixedWidth: panel.vertical ? panel.inner : 0
             // Beside the limits, its number stands on the same line as theirs.
-            below: panel.vertical || panel.summary.message ? 0 : panel.gap + panel.meterHeight
+            below: panel.vertical || !panel.summary.showLimits ? 0 : panel.gap + panel.meterHeight
         }
     }
 }

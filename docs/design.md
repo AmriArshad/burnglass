@@ -62,7 +62,7 @@ The user's own font. Sizes are multiples of the normal text size (`Mocha.textSiz
 
 | Use | Size | Weight |
 | - | - | - |
-| The one big number | 4 × | Black |
+| The one big number | 5.5 × (`heroSize`) | Black |
 | The period's total | 2 × | Bold |
 | Numbers beside a bar | 1.4 × | Bold |
 | Product name | 1.4 × | Bold |
@@ -90,22 +90,30 @@ In the panel the sizes follow its thickness, up to 2.3 times the user's font.
 
 Order: hourglass, 5-hour limit, weekly limit, a line, today's tokens. Another limit, such as one for a single model, joins only from the moment it is nearly used. When the widget itself is at least 40 pixels high (Plasma keeps a margin, so that is a panel of about 50), and in vertical panels, labels stand above the numbers. Narrow vertical panels leave out the percent sign to keep the digits big. The width stays the same while the numbers change; only another state changes it.
 
+The user can turn off each part: 5-hour limit, weekly limit, today's tokens, hourglass. One always stays. What that changes:
+
+- A limit that is turned off still joins from the moment it is nearly used, as the limit for a single model does. So it does not stop the work unseen.
+- That needs a reading that is true now. When the reading is old or there is none, and neither a limit nor the hourglass is on, the hourglass joins: grey with the age, or empty.
+- The hourglass shows the most pressing limit of those in the panel, so that it fits the numbers beside it. Without any limit beside it, it shows the most pressing one of the 5-hour and the weekly limit.
+- Words about a broken setup always show. "No plan limits" is not a fault, and does not show when only the tokens are on.
+- The tooltip keeps everything.
+
 Problems with setup replace the limits by a few words. After a sign-out the old limits are then only in the tooltip and the drop-down. The tooltip has the exact values, reset times and ages, in at most eight lines, because Plasma cuts the rest.
 
 ## The drop-down (features 7, 8 and 9)
 
-28 grid units wide (about 500 pixels), at least 22. As high as its content, up to 42 grid units; then the whole content scrolls together, heading included, with no scrolling areas inside it. Aim for limits and graph without scrolling.
+28 grid units wide (about 500 pixels), at least 22, and both grow with a large font. As high as its content, up to 46 grid units and 90% of the screen, and never lower; then the whole content scrolls together, heading included, with no scrolling areas inside it. Aim for limits and graph without scrolling.
 
 ```text
 Burnglass  Sample data                          read 2m ago
 ───────────────────────────────────────────────────────────
- ▛▀▀▀▜     42%                 <- 4 ×, Black
-  ▚▒▞      5-hour limit · resets in 2h 13m (14:13)
-  ▞▄▚      ■■■■■■■■■■■■■■■□□□□□□□□□□□□□□□□□□□□□
- ▙███▟
-           Weekly limit         27%   resets in 3d 5h
-           ■■■■■■■■■□□□□□□□□□□□□□□□□□□□□□□□□□□□
-           Weekly limit, Opus   12%   resets in 3d 5h
+ ▛▀▀▀▀▀▜   42% used            <- 5.5 ×, Black
+ ▙     ▟   5-hour limit              resets in 2h 13m · 14:13
+  ▚▒▒▒▞    ■■■■■■■■■■■■■■■□□□□□□□□□□□□□□□□□□□□□
+   ▌▒▐
+  ▞   ▚    Weekly limit    resets in 3d 5h · Sun 17:00    27%
+ ▛▄▄▄▄▄▜   ■■■■■■■■■□□□□□□□□□□□□□□□□□□□□□□□□□□□
+ ▙█████▟   Weekly limit, Opus  resets in 3d 5h · Sun 17:00  12%
            ■■■■□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□□
 ───────────────────────────────────────────────────────────
 1 month  90 days  1 year  All time            Tokens  Cost
@@ -117,14 +125,23 @@ Burnglass  Sample data                          read 2m ago
 Input       Cache read   Cache write   Output      Replies
 5.2M        560M         36M           6.4M        4,310
 ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
+Estimated cost            Estimated cache savings
+$500.10                   $1,640
 ───────────────────────────────────────────────────────────
+Model           Share of tokens    Tokens     Est. cost
 Opus 4.1        ■■■■■■□□□□     54%    331M        $412.10
 Sonnet 4.5      ■■■□□□□□□□     32%    198M         $88.00
 ───────────────────────────────────────────────────────────
 The history counts Claude Code on this computer only. ...
 ```
 
+Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each state](screenshots/dropdown-limits.png), [totals and models](screenshots/dropdown-totals.png).
+
 - **Limits.** The hourglass and the big number belong to the most pressing limit. The others follow in the server's order, each as one row with its bar. When every limit is unknown, the big number is a dash.
+  - The hourglass takes up to a quarter of the width and is as high as the rows allow. Its frame is `subtext0`, so that the number stays the heaviest.
+  - A word beside the big number says the state: "used", "used, near the limit", "used, limit reached", "used at the last reading".
+  - When name, reset time and percent do not fit on one line, the reset time goes below the name in every row.
+- **Problems** stand under the heading, each with a "!". When reading the limits failed, a button in words says "Read the limits again".
 - **Old reading.** Every limit keeps its row, in the old colours, and the age in the heading begins with "Old reading".
 - **Graph.** The period also applies to the totals and the models below it. The chosen period and unit are peach and bold with a line under them, so that colour is not the only signal. [How it looks](screenshots/history-graph.png).
   - **Exact number.** A thin vertical line marks the day under the pointer, and the total in the heading is replaced by the date and the exact number of that day: "Tue 12 Jan · 31,204,518 tokens". No floating box. It goes back when the pointer leaves. With keyboard focus, the left and right arrows move the line, and Escape removes it.
@@ -136,10 +153,17 @@ The history counts Claude Code on this computer only. ...
   - **Keyboard focus.** The chosen word gets a second line above it. In the graph the scale line and the ground line become bright.
   - **Loading.** While a history that exists is loading, its place stays free, so that the drop-down does not jump.
   - **First scan.** While `backend.running` has `scan` and there is no usage yet, graph, totals and models give way to one line: "Reading Claude Code's logs…". Not "nothing read yet", and no zeros.
-- **Totals.** "Cache write" is one column with one sum. Its label has two small swatches, for 5 minutes and 1 hour, and the stacked bar keeps both colours. Every other label has one swatch. All colours are in `tokenType`.
-- **Models.** Share bars are peach, because a share is not a level.
+- **Totals.** "Cache write" is one column with one sum. Its label has two small swatches, for 5 minutes and 1 hour, and the stacked bar keeps both colours. Every other label has one swatch. All colours are in `tokenType`. Below the bar: the estimated cost and the cache savings. While the graph shows cost, its heading has the cost, so "All tokens" takes that place here. Without any history, totals and models are hidden, and the history section says why.
+- **Models.** Share bars are peach, because a share is not a level. Share and order follow the chosen unit. A model without a price has no share of the cost: a dash and dots.
 - **Setup** (`SetupView`): one sentence and one button. The button is a solid peach block, the only one in the drop-down. What else is possible, such as "Check again", is a quiet underlined word beside it.
   - Three small blocks below say how far the user is: Claude Code, sign-in, first reading. Full is done, a frame is now, dim comes later. Only without an old reading.
   - While setup explains what is wrong, the same problem is not also shown in the heading. After a sign-in it says so once, above the limits, until the drop-down closes.
   - Without a reading it takes the place of the limits, and has an hourglass without sand.
   - With an old reading (signed out, or Claude Code missing) it stands above the limits. They stay visible as old, and the only hourglass is theirs.
+
+## The settings window
+
+It looks like Plasma's own settings, not like the drop-down: Kirigami's form, the user's theme, no `Mocha`. Each group has one small explanation under it. The result of an import stands right below its buttons, can be closed, and "nothing new" counts as a success.
+
+![The settings window, light and dark](screenshots/settings.png)
+![The panel with parts turned off](screenshots/panel-choices.png)

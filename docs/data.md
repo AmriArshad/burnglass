@@ -285,7 +285,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | - | - |
 | `main.qml`, `shared/`, `popup/PopupView.qml` | feature 1; feature 7 may change the drop-down's frame |
 | `panel/` | feature 4 |
-| `popup/LimitsSection.qml`, `TotalsSection.qml`, `ModelsSection.qml` | feature 7 |
+| `popup/LimitsSection.qml`, `LimitRow.qml`, `TextButton.qml`, `TotalsSection.qml`, `ModelsSection.qml` | feature 7 |
 | `popup/HistorySection.qml`, `HistoryGraph.qml`, `ChoiceRow.qml`, `History.js` | feature 8 |
 | `popup/SetupView.qml`, `popup/SetupButton.qml` | feature 9 |
 | `config/ConfigGeneral.qml`, `../config/main.xml` | feature 11 |
@@ -301,5 +301,11 @@ The drop-down's views get `required property Backend backend`. The panel view an
 - `backend.checkLimitsNow()`: `limits --force`, for right after a sign-in and for a "try again" button. When a reading is running, this one follows it.
 
 **Text from outside.** Model names, scope names and labels come from Claude Code's files and server. Every `Text` or label that shows them must set `textFormat: Text.PlainText`, or QML may treat them as markup.
+
+**Settings.** `config/main.xml` has the entries, and `config/ConfigGeneral.qml` needs a `cfg_X` and a `cfg_XDefault` for each. Plasma saves them on Apply; `main.qml` passes them on.
+
+- The settings window is another QML context and cannot reach the widget's backend. It has a `Backend` of its own with `automatic: false`, which runs nothing by itself: no scans, and never `claude`.
+- Only the import runs there, at once and without Apply. The widget gets no signal. It finds the new days in the archive with its next scan, at most two minutes later, and each time the drop-down opens.
+- An import goes on when its window is closed (checked in Plasma 6.7.5), but then nobody sees its result. Starting it again is harmless.
 
 `shared/Format.js` turns numbers and times into words. `shared/Mocha.qml` has the drop-down's colours, their meaning and the spacing; the panel must use `Kirigami.Theme` instead. [design.md](design.md) says how screens look, and which shared parts to use. The hidden setting `sampleState` turns on sample data.

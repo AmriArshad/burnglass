@@ -8,6 +8,8 @@ Item {
     // Set by main.qml
     property int intervalSeconds: 300
     property string sampleState: ""
+    // False in the settings window, which runs only what the user starts there.
+    property bool automatic: true
 
     // The newest reply of any command, or null before the first one. See docs/data.md.
     property var reply: null
@@ -238,7 +240,11 @@ Item {
         }
     }
 
-    Component.onCompleted: run("snapshot")
+    Component.onCompleted: {
+        if (automatic) {
+            run("snapshot");
+        }
+    }
 
     Plasma5Support.DataSource {
         id: executable
@@ -253,7 +259,7 @@ Item {
     // One clock for ages and for what is due. It also catches up after sleep.
     Timer {
         interval: 20000
-        running: true
+        running: backend.automatic
         repeat: true
         triggeredOnStart: true
         onTriggered: backend.runDue(Math.floor(Date.now() / 1000))

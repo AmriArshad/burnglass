@@ -252,27 +252,33 @@ Item {
                 objectName: "main"
                 text: busy ? i18n("Checking…") : setup.words.button || ""
                 busy: setup.reading && !setup.canCheck
-                onPressedByUser: setup.words.action()
+                onClicked: {
+                    if (!busy) {
+                        setup.words.action();
+                    }
+                }
             }
-            SetupButton {
+            TextButton {
                 objectName: "copy"
-                quiet: true
                 visible: setup.command !== ""
                 text: copied.running ? i18n("Copied") : i18n("Copy the command")
-                onPressedByUser: {
+                onClicked: {
                     commandText.selectAll();
                     commandText.copy();
                     commandText.deselect();
                     copied.restart();
                 }
             }
-            SetupButton {
+            TextButton {
                 objectName: "again"
-                quiet: true
                 visible: setup.canCheck
                 busy: setup.reading
                 text: busy ? i18n("Checking…") : i18n("Check again")
-                onPressedByUser: setup.check()
+                onClicked: {
+                    if (!busy) {
+                        setup.check();
+                    }
+                }
             }
         }
 
