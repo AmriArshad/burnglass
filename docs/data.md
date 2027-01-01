@@ -105,7 +105,7 @@ Times are whole Unix seconds. Days are `YYYY-MM-DD`. `null` means "not known", a
 - "1 month" on the screen is `30d`: today and the 29 days before it. In the same way, 90 days and 1 year (365 days) include today.
 - `days` runs from `first_day` to today without gaps; a day without use has zeros. When `first_day` is later than a period's `from`, the period is not complete, and the screen should say so.
 
-**`import`**, only from `import-t3`: `{ "days_added": 12, "first_day": "...", "last_day": "..." }`, or `null` when it failed. `problems` says why.
+**`import`**, only from `import-t3`: `{ "days_added": 12, "first_day": "...", "last_day": "..." }`, or `null` when it failed. `command_problems` says why. Importing the same file again gives `days_added: 0` and the same two days. The days are those with Claude replies in the file, also when our own logs already had them.
 
 ### `setup`
 
@@ -157,7 +157,7 @@ After a failure or a sign-out the last good meters stay, with their own `read_at
 | `limits` | `limits_unreadable` (our own saved file), `claude_missing`, `signed_out`, `claude_old` (older than 2.1.273: only an update helps), `claude_timeout`, `claude_failed`, `no_report` (no usable limits in the answer; also the usual sign of a rate limit, because Claude Code does not say why), `rate_limited` (only when the answer says so) |
 | `tokens` | `log_unreadable`, `bad_date` (some replies have an impossible date and are not counted) |
 | `archive` | `archive_unreadable`, `archive_newer` (written by a newer Burnglass), `archive_not_saved` (full disk or no permission), `archive_busy` (another process kept it locked for 20 seconds), `sqlite_missing` (some systems package Python's SQLite module apart) |
-| `import` | `import_not_found`, `import_unreadable`, `import_unsupported` |
+| `import` | `import_not_found`, `import_unreadable` (no permission, or not a file), `import_damaged` (also half-written files, and files that are not JSON), `import_not_t3` (JSON from something else), `import_unsupported` (the message says whether the version is too new or too old), `import_too_large` (over 2 GB), `import_empty` (no Claude replies in it), `bad_date` (the import worked, but some replies have an impossible date and are not counted) |
 | `backend` | `python_old`; from QML itself: `python_missing`, `contract` |
 | any | `internal`: a bug in that part |
 | any | `not_built`, until its feature is done |
@@ -205,6 +205,24 @@ The rules of `archive.py`. Everything is in one SQLite file, `history.sqlite3`, 
 - **Imports** stay apart from our own replies, and `daily` compares the two each time it is called, because our own logs can still grow. For one day and one model it takes all rows from the side with more tokens, over all bands and types together, and our own when they are equal. It never mixes: the two sides describe the same replies, so a band from one and a band from the other would count some twice. The bands on the screen are therefore those of the winning side, and when the winner changes from an import to our own logs, the cost can move in both directions while the total only grows. "One model" means all its ids (`undated_id`), because another program can write them differently. Two imports are compared in the same way.
 - **Speed**, measured with a million replies over three years and 3,000 marks, on a computer with a fast disk: `daily` 0.04 seconds (0.08 with an import), `add` with 20 new replies under 0.01, the first `add` of the whole million 11 seconds and about 550 MB of memory.
 
+## How T3 Code's history is read
+
+The rules of `t3import.py`. The plan names the commit whose source this was read from.
+
+- **Place.** `userdata/usage-scan-cache-v23.json` in `T3CODE_HOME`, or else in `~/.t3`; the number is the version. The desktop app and the server, stable and nightly, use the same folder. T3 Code's own development server uses `dev` in place of `userdata`; that one only with `--path`. Plasma may not have a `T3CODE_HOME` that is set in a shell's start file.
+- **Two files.** From version 20 on, small updates go to a second file with `.changes` after the name. Both are read, whichever one was chosen. All replies of both count: what the second one replaces or drops was used all the same.
+- **Several versions in the folder.** They are joined. The newest must be readable. Older ones that are not are skipped, as T3 Code does.
+- **Shape.** One JSON object. `files` has an entry per log: the program in `p`, rows in `r`, and in `t` the rows of a last line without a line break. `models` and `version` come after it. A row is one reply: `[time in ms, index in models, session, input, cache read, cache write, output, thinking, key, cost, speed, ...]`, with the one-hour part of the cache writes at index 13. Thinking is part of output. In version 23 a row `[path, start, count]` says that a fork repeats rows of a log before it; those are skipped.
+- **Versions 13 to 23.** Before 13 the one-hour writes are not marked, and before 12 T3 Code kept the first line of a reply, whose output is too low. Updating T3 Code brings an old file up to date. A newer version is refused until someone has read what changed.
+- **Only Claude Code's logs**, `p` is `claude`. Claude models in other programs are left out, because our own reader does not count them either.
+- **One reply.** Rows with the same key and model are one, with the highest counts and the earliest time. An advisor's calls in one reply are joined per model. So days, prompt bands and counts come out as from our own logs.
+- **All or nothing.** One broken row refuses the file. Impossible dates are the only thing that is left out.
+- **Once per file.** `file_id` is a hash of the content. It also has the day when a date was left out, so that the file counts in full after the clock is set right.
+- **Not joined with our own replies by `Reply.key`**, although the ids for it are in the file. T3 Code keeps old rows when it updates a file, so rows from before version 13 can lack the one-hour part. The highest value of each field would then count the same write as 5 minutes and as 1 hour. T3 Code also names another model than we do when one took over from another. Days are compared instead ("Imports" above).
+- **Known gap.** The day is worked out in the time zone of the moment of the import. After a move to another time zone, a reply near midnight can be on one day in our own logs and on the next in the import, and count on both.
+- **Private.** The file has paths, session ids and message ids. None of them leaves the module.
+- **Speed**, measured with a made-up file of a million replies (132 MB): 13 seconds and about 530 MB of memory.
+
 ## Python modules
 
 All in `package/contents/code/burnglass/`. The types are in `contract.py`. The signatures in the stubs are the interface: keep them, or change this file in the same pull request.
@@ -217,7 +235,7 @@ All in `package/contents/code/burnglass/`. The types are in `contract.py`. The s
 | `models.py` | feature 5 | `plain_id(model) -> str`, `undated_id(model) -> str`, `on_bedrock(model) -> bool` |
 | `cost.py` | feature 5 | `cost_of(model, tokens, day, band) -> Cost or None`, `price_table() -> dict` |
 | `archive.py` | feature 6 | `load_marks()`, `add(replies, marks)`, `add_import(source, file_id, usage)`, `daily() -> list[DayUsage] or None` |
-| `t3import.py` | feature 10 | `import_history(path) -> dict` |
+| `t3import.py` | feature 10 | `import_history(path) -> dict`, the `import` part, plus `problems` that `cli.py` moves to `command_problems` |
 
 - **Failures.** Raise `BurnglassError(source, code, message)` when a part cannot do its work; the document then still shows the rest. `cli.py` guards each call, also against bugs, which it reports as `internal`. When `limits.refresh` fails in this way, the problem is a command problem, and the document shows what `limits.load` returns. One exception: `cost_of` is called for every row and must never raise. It must return `None` instead. For a small failure, such as one file that cannot be read, go on and return a `Problem`. `limits.refresh` should not raise for a failed reading: it saves the problem in the `LimitState` with the last good meters.
 - **tokens.** `scan` returns every new or changed reply once. `Reply.key` is the same in every file that repeats the reply: a short hash of `message.id`, `requestId`, the model and what the model did. `marks` is plain JSON that only `tokens.py` understands, and `{}` means "read everything". See "How replies are counted".
