@@ -14,8 +14,7 @@ TestCase {
     }
 
     function test_exact() {
-        compare(Format.exact(1234567, Qt.locale("en_US")), "1,234,567");
-        compare(Format.exact(1234567, Qt.locale("C")), "1,234,567");
+        compare(Format.exact(1234567), "1,234,567");
     }
 
     function test_cost() {

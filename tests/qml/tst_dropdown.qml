@@ -349,7 +349,7 @@ TestCase {
     function test_totals() {
         const view = open();
         compare(numbers(view), { "Input": "5.0M", "Cache read": "900M", "Cache write": "90.0M", "Output": "5.0M",
-            "Replies": Format.exact(4310), "Estimated cost": "$500.00", "Estimated cache savings": "$1,500" });
+            "Replies": "4,310", "Estimated cost": "$500.00", "Estimated cache savings": "$1,500" });
         const order = ["input", "cache_read", "cache_write_5m", "cache_write_1h", "output"];
         compare(named(view, "swatch").map(item => item.color.toString()), order.map(type => Mocha.tokenType[type].toString()));
         const stack = named(view, "stack")[0];
@@ -375,7 +375,7 @@ TestCase {
         verify(has(view, "leaves out 64.0M tokens"));
         period.cost = { usd: null, cache_savings_usd: null, partial: true, unpriced_tokens: 1e9 };
         const none = open((r, backend) => backend.history = history(period));
-        compare(numbers(none)["Estimated cost, partial"], "no price");
+        compare(numbers(none)["Estimated cost"], "no price");
         verify(!("Estimated cache savings" in numbers(none)));
         verify(!has(one(none, TotalsSection), "$"));
     }
@@ -454,7 +454,7 @@ TestCase {
         }
         verify(has(view, "Share of tokens"));
         compare(named(view, "name")[0].Accessible.name,
-            "Opus 4.1: " + Format.exact(600e6) + " tokens, estimated cost $300.00, share 60%");
+            "Opus 4.1: 600,000,000 tokens, estimated cost $300.00, share 60%");
     }
 
     function test_model_without_a_price() {
@@ -515,7 +515,9 @@ TestCase {
 
     function test_everything_fits_data() {
         const row = (width, size) => ({ tag: width + ", font " + size, width: width, size: size });
-        return [10, 13, 21].map(size => row("narrowest", size)).concat([10, 13, 21, 28].map(size => row("usual", size)));
+        return [10, 13, 21, 28].map(size => row("narrowest", size))
+            .concat([10, 13, 21, 28].map(size => row("usual", size)))
+            .concat(row("too narrow", 21));  // as with a font or words that are wider than ours
     }
     function test_everything_fits(data) {
         Mocha.textSize = data.size;
@@ -540,7 +542,8 @@ TestCase {
         const noPlan = r => Object.assign(r.limits, { status: "no_plan", meters: [], read_at: null });
         for (const change of [reached, old, noPlan]) {
             const view = open(change, { width: 500, height: 3000 });
-            view.width = data.width === "usual" ? view.Layout.preferredWidth : view.Layout.minimumWidth;
+            view.width = data.width === "usual" ? view.Layout.preferredWidth
+                : data.width === "narrowest" ? view.Layout.minimumWidth : Kirigami.Units.gridUnit * 22;
             settle(view);
             const right = view.width - Mocha.margin;
             for (const item of all(one(view, LimitsSection).parent, item => item instanceof Text && item.text !== ""
@@ -557,6 +560,33 @@ TestCase {
                 }
             }
         }
+    }
+
+    // Plasma sets the height to the preferred one each time a hint changes, and never lower than the
+    // lowest one. After that an old height can still come back, from before the history arrived.
+    function test_an_old_height_does_not_stay() {
+        const view = open();
+        const wanted = view.Layout.preferredHeight;
+        verify(wanted > 400);
+        compare(view.Layout.minimumHeight, wanted);  // or a low height that Plasma saved would win
+        const follow = () => {
+            view.height = Math.max(view.Layout.preferredHeight, view.Layout.minimumHeight);
+        };
+        view.Layout.minimumHeightChanged.connect(follow);
+        for (let i = 0; i < 3; i++) {
+            view.height = 300;
+            tryCompare(view, "height", wanted);
+            view.asked = 0;  // as after any change of the content
+        }
+        view.Layout.minimumHeightChanged.disconnect(follow);
+        // A screen that is really too low: it stops asking.
+        view.height = 290;
+        for (let height = 280; height > 180; height -= 10) {
+            view.height = height;
+            wait(1);
+        }
+        verify(view.asked <= 4);
+        compare(view.Layout.minimumHeight, wanted);
     }
 
     function test_texts_do_not_touch() {

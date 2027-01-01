@@ -45,7 +45,7 @@ Item {
     Text {
         id: used
         // Beside the big number, or below it when a large font leaves no room
-        readonly property bool below: big.width + Mocha.gap + implicitWidth > row.width
+        readonly property bool below: row.width > 0 && big.width + Mocha.gap + implicitWidth > row.width
         visible: row.hero && text !== ""
         x: below ? 0 : big.width + Mocha.gap
         y: below ? big.height + Mocha.gap : big.height - baselineOffset
@@ -60,7 +60,7 @@ Item {
 
     Text {
         id: name
-        y: !row.hero ? 0 : used.visible && used.below ? used.y + used.height : big.height + Math.round(1.5 * Mocha.gap)
+        y: !row.hero ? 0 : used.visible && used.below ? used.y + used.height + Kirigami.Units.smallSpacing : big.height + Math.round(1.5 * Mocha.gap)
         width: Math.min(implicitWidth, row.width - row.numberRoom
             - (row.stacked ? 0 : reset.implicitWidth + 2 * Mocha.gap))
         text: row.alert ? row.meter.label + "!" : row.meter.label

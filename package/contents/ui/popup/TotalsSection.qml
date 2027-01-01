@@ -163,7 +163,8 @@ ColumnLayout {
             visible: section.unit !== "cost"
             Layout.fillWidth: false
             Layout.minimumWidth: figures.half
-            label: section.totals && section.totals.cost.partial ? i18n("Estimated cost, partial") : i18n("Estimated cost")
+            label: section.totals && section.totals.cost.partial && section.totals.cost.usd !== null
+                ? i18n("Estimated cost, partial") : i18n("Estimated cost")
             number: section.totals ? Format.cost(section.totals.cost) : ""
         }
         Total {

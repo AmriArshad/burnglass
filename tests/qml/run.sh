@@ -5,4 +5,7 @@ cd "$(dirname "$0")"
 export HOME=/tmp/home XDG_RUNTIME_DIR=/tmp/runtime
 export TZ=Europe/Amsterdam  # has days of 23 and 25 hours, which UTC would hide
 mkdir -p -m 700 "$HOME" "$XDG_RUNTIME_DIR"
-exec dbus-run-session -- qmltestrunner -input .
+# The second run has a locale that writes 1.234 for our 1,234. It only reads the variable, so the
+# locale does not have to be installed.
+dbus-run-session -- qmltestrunner -input .
+LC_ALL=de_DE.UTF-8 dbus-run-session -- qmltestrunner -input german.qml

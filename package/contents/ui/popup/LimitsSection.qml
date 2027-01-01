@@ -61,7 +61,7 @@ Item {
             const row = rows.itemAt(i) as LimitRow;
             needed = Math.max(needed, row ? row.roomNeeded : 0);
         }
-        return needed > width - widest - space;
+        return width > 0 && needed > width - widest - space;
     }
 
     implicitHeight: Math.max(glass.height, message ? words.implicitHeight : list.implicitHeight)

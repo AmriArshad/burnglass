@@ -34,11 +34,32 @@ Rectangle {
     Kirigami.Theme.backgroundColor: Mocha.base
     Kirigami.Theme.highlightColor: Mocha.accent
 
-    Layout.minimumWidth: Kirigami.Units.gridUnit * 22
-    Layout.minimumHeight: Kirigami.Units.gridUnit * 12
-    Layout.preferredWidth: Kirigami.Units.gridUnit * 28
-        + Math.max(0, Mocha.textSize * 36 - Kirigami.Units.gridUnit * 28)  // room for a large font
-    Layout.preferredHeight: Math.min(content.implicitHeight + 2 * Mocha.margin, Kirigami.Units.gridUnit * 46)
+    // As high as the content, up to a limit. It is also the lowest height, for two reasons. Plasma
+    // saves the height when the drop-down closes, and after the next start it uses that one, however
+    // small it was. And on Wayland the answer to an older size can arrive after a newer one was
+    // asked for, and the window takes it: the drop-down then stays too low for a new history.
+    readonly property int wantedHeight: Math.min(content.implicitHeight + 2 * Mocha.margin,
+        Kirigami.Units.gridUnit * 46, Screen.height > 0 ? Math.floor(Screen.height * 0.9) : Infinity)
+    property int asked: 0
+    onWantedHeightChanged: asked = 0
+    onHeightChanged: {
+        // Lower than the lowest height can only be such an old answer. Any change of the layout
+        // makes Plasma ask again. Not for ever: a screen can really be too low.
+        if (Window.window && Window.window.visible && height > 0 && height < wantedHeight && asked < 4) {
+            Qt.callLater(popup.askAgain);
+        }
+    }
+    function askAgain() {
+        if (height < wantedHeight) {
+            asked++;
+        }
+    }
+
+    // Both grow with a large font.
+    Layout.minimumWidth: Math.max(Kirigami.Units.gridUnit * 22, Mocha.textSize * 30)
+    Layout.minimumHeight: wantedHeight - asked % 2
+    Layout.preferredWidth: Math.max(Kirigami.Units.gridUnit * 28, Mocha.textSize * 36)
+    Layout.preferredHeight: wantedHeight
 
     focus: true
     Keys.onPressed: event => {

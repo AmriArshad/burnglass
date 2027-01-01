@@ -15,10 +15,10 @@ function tokens(count) {
     return Math.round(count).toString();
 }
 
-// 1,234,567 in the user's own locale. The "C" locale of a system without one has no separators.
-function exact(count, locale) {
-    const own = locale || Qt.locale();
-    return Number(count).toLocaleString(own.name === "C" ? Qt.locale("en_US") : own, "f", 0);
+// 1,234,567 in every locale, like money and the "5.7M" of tokens(): beside that, a German "7.597"
+// would look like seven and a half.
+function exact(count) {
+    return Number(count).toLocaleString(Qt.locale("en_US"), "f", 0);
 }
 
 // A cost object from the contract. A partial cost is a lower bound, so it is rounded down.
@@ -28,9 +28,9 @@ function cost(value) {
     }
     if (value.partial) {
         const cents = Math.floor(value.usd * 100 + 1e-6) / 100;
-        return "≥$" + (cents >= 1000 ? exact(Math.floor(cents), Qt.locale("en_US")) : cents.toFixed(2));
+        return "≥$" + (cents >= 1000 ? exact(Math.floor(cents)) : cents.toFixed(2));
     }
-    const amount = value.usd >= 1000 ? exact(value.usd, Qt.locale("en_US"))
+    const amount = value.usd >= 1000 ? exact(value.usd)
         : value.usd > 0 && value.usd < 0.01 ? "0.01" : value.usd.toFixed(2);
     return (value.usd > 0 && value.usd < 0.01 ? "<$" : "$") + amount;
 }
