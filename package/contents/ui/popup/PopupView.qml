@@ -18,9 +18,9 @@ Rectangle {
     readonly property bool stale: reply !== null && Format.isStale(reply.limits, backend.now)
     readonly property var prices: backend.history ? backend.history.prices : null
 
-    // The setup part says these two itself.
+    // The setup part says itself what is wrong with the limits.
     readonly property var problems: backend.problems.filter(p =>
-        !(setupView.visible && (p.code === "claude_missing" || p.code === "signed_out")))
+        !(setupView.explains && p.source === "limits"))
     // A server that said "not yet" is not asked again at once.
     readonly property bool canRetry: "limits" in backend.failures
         || problems.some(p => p.source === "limits" && p.code !== "rate_limited")
@@ -238,7 +238,7 @@ Rectangle {
             SetupView {
                 id: setupView
                 Layout.fillWidth: true
-                visible: popup.setup !== "" && popup.setup !== "ready"
+                visible: needed
                 backend: popup.backend
             }
             Separator {
@@ -248,7 +248,8 @@ Rectangle {
                 id: limitsSection
                 Layout.fillWidth: true
                 // The last good reading stays, with its age, also after a sign-out.
-                visible: popup.setup === "" || popup.setup === "ready" || popup.reply.limits.meters.length > 0
+                visible: popup.setup === "" || popup.reply.limits.meters.length > 0
+                    || popup.setup === "ready" && !setupView.explains
                 backend: popup.backend
             }
             Separator {

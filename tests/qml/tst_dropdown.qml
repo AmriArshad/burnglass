@@ -99,6 +99,7 @@ TestCase {
         const scene = createTemporaryObject(sceneMaker, test);
         const reply = {
             generated_at: noon, today: "2027-01-14", setup: "ready", sample: null, problems: [], usage_today: null,
+            claude: { installed: true, signed_in: true, plan: "max" },
             limits: { status: "ok", read_at: noon - 120, stale_at: noon + 780, next_try_at: null, meters: threeLimits() }
         };
         scene.backend.history = history(usualPeriod());
@@ -293,9 +294,37 @@ TestCase {
         compare(all(open(), item => item instanceof SetupView).length, 0);
     }
 
+    function test_an_old_claude_is_said_once() {
+        const old = meters => open(r => {
+            r.problems = [{ source: "limits", code: "claude_old", message: "Too old." },
+                { source: "archive", code: "archive_unreadable", message: "No." }];
+            r.limits.status = "failed";
+            r.limits.meters = meters;
+        });
+        const empty = old([]);
+        one(empty, SetupView);
+        compare(all(empty, item => item instanceof LimitsSection).length, 0);  // else two hourglasses
+        compare(named(empty, "problem").map(item => item.text), ["No."]);
+        compare(named(empty, "retry").length, 0);
+        const reading = old(threeLimits());
+        one(reading, SetupView);
+        one(reading, LimitsSection);
+        compare(all(reading, item => item instanceof Hourglass).length, 1);
+    }
+
+    function test_a_sign_in_that_worked_is_said_above_the_limits() {
+        const view = open((r, backend) => backend.signInResult = { result: "done", command: "" });
+        one(view, SetupView);
+        one(view, LimitsSection);
+        verify(texts(view).includes("Signed in"));
+        view.backend.signInResult = null;
+        settle(view);
+        compare(all(view, item => item instanceof SetupView).length, 0);
+    }
+
     function test_problems_and_trying_again() {
         const with_ = code => open(r => r.problems = [{ source: "limits", code: code, message: "<b>Why</b> " + code }]);
-        for (const code of ["claude_old", "claude_timeout", "no_report"]) {
+        for (const code of ["claude_timeout", "no_report"]) {
             const view = with_(code);
             const text = named(view, "problem")[0];
             compare(text.text, "<b>Why</b> " + code);

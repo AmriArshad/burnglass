@@ -14,7 +14,7 @@ from unittest import mock
 from tests.support import backend
 from tests.support.fake_claude import (
     SIGNED_OUT, FakeClaude, alive, limits as answer, row, signed_in, usage)
-from burnglass import cli, limits, store
+from burnglass import cli, limits, scope, store
 from burnglass.contract import BurnglassError, LimitState
 
 NOW = 1799928000  # 14 January 2027
@@ -31,7 +31,9 @@ class Base(unittest.TestCase):
         clean = {"HOME": str(self.home), "PATH": "/nowhere:relative"}
         for patch in (mock.patch.dict(os.environ, clean, clear=True),
                       # The computer that runs the tests can have a real `claude`.
-                      mock.patch.object(limits, "SYSTEM_FOLDERS", ())):
+                      mock.patch.object(limits, "SYSTEM_FOLDERS", ()),
+                      # It can also run systemd; tests/test_scope.py has that part.
+                      mock.patch.object(scope, "SYSTEMD", self.notes / "nothing")):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -496,6 +498,21 @@ class SignInTest(Base):
         self.assertEqual(self.asked(NOW + 86_000), ["usage"])
         self.assertEqual(self.asked(NOW + 87_000), ["usage", "status"])
 
+    def test_no_answer_about_the_plan_is_asked_again(self):
+        """Once as the first question, and once with another plan name known from before."""
+        for known in (False, True):
+            with self.subTest(known=known):
+                start = NOW + 100_000 * known
+                if known:
+                    self.claude.tell(auth=signed_in("pro"))
+                    self.refresh(start - 300, force=True)
+                self.claude.tell(auth={"text": "nonsense"})
+                self.assertEqual(self.asked(start, force=True), ["usage", "status"])
+                self.claude.tell(auth=signed_in("max"))
+                self.assertEqual(self.asked(start + 300), ["usage", "status"])
+                self.assertEqual(self.last.plan, "max")
+                self.assertEqual(self.asked(start + 600), ["usage"])
+
     def test_no_status_after_a_failure(self):
         for story in (usage({"rate_limits": None}), {"text": "", "code": 1}, {"sleep": 60}):
             with self.subTest(story), mock.patch.object(limits, "USAGE_SECONDS", 1):
@@ -529,6 +546,15 @@ class SignInTest(Base):
     def test_time_for_a_slow_renewal(self):
         """Claude Code itself gives up after 37 seconds at most."""
         self.assertGreaterEqual(limits.USAGE_SECONDS, 120)
+
+    def test_a_restart_of_the_shell_leaves_claude_alone(self):
+        """systemd ends what is in the shell's own group, so `claude` must start through scope."""
+        with mock.patch.object(scope, "start", wraps=scope.start) as start:
+            self.refresh()
+        self.assertEqual([call.args[0][1:] for call in start.call_args_list],
+                         [call["args"] for call in self.claude.calls])
+        for call in start.call_args_list:  # others can read the description
+            self.assertNotIn(str(self.home), call.args[1])
 
     def test_stopping_burnglass_leaves_claude_alone(self):
         for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):

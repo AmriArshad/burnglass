@@ -28,7 +28,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
-from . import store
+from . import scope, store
 from .contract import BurnglassError, LimitState, Meter, Problem
 
 FILE = "limits.json"
@@ -216,7 +216,7 @@ def _try(saved: _Saved, now: int, interval: int, force: bool) -> _Saved:
                     signed_in, plan = _auth_status(program, folder, _without_key(environment))
                     if signed_in or not last.signed_in:  # else keep the name that was known
                         state = replace(state, plan=plan)
-                    plan_at = now
+                    plan_at = None if signed_in is None else now  # no answer: ask again next time
             elif answer.has_report:
                 known = replace(known, signed_in=True)
                 raise _Failed("rate_limited" if answer.rate_limited else "no_report")
@@ -272,6 +272,13 @@ def _environment(program: str) -> dict[str, str]:
     return environment
 
 
+def login_environment(program: str, config_dir: str | None) -> dict[str, str]:
+    """For `claude auth login` in a terminal: it must use the same folder as the readings."""
+    environment = _environment(program)
+    environment.pop("CLAUDE_CONFIG_DIR", None)
+    return environment | ({"CLAUDE_CONFIG_DIR": config_dir} if config_dir else {})
+
+
 def _without_key(environment: dict[str, str]) -> dict[str, str]:
     """`claude -p` always uses ANTHROPIC_API_KEY, but a normal session asks first. With the key,
     the limits of the plan are not shown. With a gateway (ANTHROPIC_BASE_URL) the key belongs to
@@ -325,9 +332,10 @@ def _run(
     """
     deadline = time.monotonic() + seconds  # this clock stands still while the computer sleeps
     try:
-        process = subprocess.Popen(
-            command, cwd=folder, env=environment, start_new_session=True,
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        # A restart of Plasma's shell must not stop it either, so it runs outside the shell's group.
+        process = scope.start(
+            command, "Burnglass asks Claude Code for its limits",
+            cwd=folder, env=environment, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     except OSError as error:
         raise _Failed("claude_failed") from error
     output, too_much = bytearray(), False

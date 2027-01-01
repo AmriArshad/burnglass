@@ -135,7 +135,7 @@ Sonnet 4.5      ■■■□□□□□□□     32%    198M         $88.00
 The history counts Claude Code on this computer only. ...
 ```
 
-Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each state](screenshots/dropdown-limits.png), [totals and models](screenshots/dropdown-totals.png).
+Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each state](screenshots/dropdown-limits.png), [totals and models](screenshots/dropdown-totals.png), [setup](screenshots/setup.png).
 
 - **Limits.** The hourglass and the big number belong to the most pressing limit. The others follow in the server's order, each as one row with its bar. When every limit is unknown, the big number is a dash.
   - The hourglass takes up to a quarter of the width and is as high as the rows allow. Its frame is `subtext0`, so that the number stays the heaviest.
@@ -155,7 +155,9 @@ Pictures: [the whole drop-down](screenshots/dropdown.png), [the limits in each s
   - **First scan.** While `backend.running` has `scan` and there is no usage yet, graph, totals and models give way to one line: "Reading Claude Code's logs…". Not "nothing read yet", and no zeros.
 - **Totals.** "Cache write" is one column with one sum. Its label has two small swatches, for 5 minutes and 1 hour, and the stacked bar keeps both colours. Every other label has one swatch. All colours are in `tokenType`. Below the bar: the estimated cost and the cache savings. While the graph shows cost, its heading has the cost, so "All tokens" takes that place here. Without any history, totals and models are hidden, and the history section says why.
 - **Models.** Share bars are peach, because a share is not a level. Share and order follow the chosen unit. A model without a price has no share of the cost: a dash and dots.
-- **Setup** (`SetupView`): one sentence and one button.
+- **Setup** (`SetupView`): one sentence and one button. The button is a solid peach block, the only one in the drop-down. What else is possible, such as "Check again", is a quiet underlined word beside it.
+  - Three small blocks below say how far the user is: Claude Code, sign-in, first reading. Full is done, a frame is now, dim comes later. Only without an old reading.
+  - While setup explains what is wrong, the same problem is not also shown in the heading. After a sign-in it says so once, above the limits, until the drop-down closes.
   - Without a reading it takes the place of the limits, and has an hourglass without sand.
   - With an old reading (signed out, or Claude Code missing) it stands above the limits. They stay visible as old, and the only hourglass is theirs.
 

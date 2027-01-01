@@ -656,4 +656,21 @@ TestCase {
         figure.fit = 30;
         verify(figure.fittedSize < 40);
     }
+
+    function test_a_click_opens_the_drop_down_data() {
+        return ["ready", "first_run", "claude_missing", "signed_out"].map(setup => ({ tag: setup, setup: setup }));
+    }
+
+    function test_a_click_opens_the_drop_down(data) {
+        const view = show(make([], r => r.setup = data.setup), false, 36);
+        spy.target = view;
+        spy.clear();
+        mouseClick(view);
+        compare(spy.count, 1);
+        compare(spy.signalArguments[0][0], true);
+        view.expanded = true;
+        mouseClick(view);
+        compare(spy.signalArguments[1][0], false);
+        spy.target = null;
+    }
 }
