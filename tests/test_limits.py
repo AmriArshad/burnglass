@@ -14,6 +14,7 @@ from unittest import mock
 from tests.support import backend
 from tests.support.fake_claude import (
     SIGNED_OUT, FakeClaude, alive, limits as answer, row, signed_in, usage)
+from tests.support.signals import normal_signals
 from burnglass import cli, limits, scope, store
 from burnglass.contract import BurnglassError, LimitState
 
@@ -434,6 +435,10 @@ class SavedFileTest(Base):
 class HangingTest(Base):
     def setUp(self):
         super().setUp()
+        # The fake `claude` inherits how this process treats signals.
+        for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM):
+            self.addCleanup(signal.signal, number, signal.getsignal(number))
+        normal_signals()
         self.install()
         patch = mock.patch.multiple(limits, USAGE_SECONDS=1, STATUS_SECONDS=1)
         patch.start()
